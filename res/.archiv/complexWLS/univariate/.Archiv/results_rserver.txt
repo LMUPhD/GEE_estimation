@@ -1,0 +1,4 @@
+results: 
+
+231011: 5000 x simplified version (sigma = cov & mus = means)
+231017: 5000 x original version  
