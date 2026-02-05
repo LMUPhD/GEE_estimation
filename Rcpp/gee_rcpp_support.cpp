@@ -172,12 +172,12 @@ Rcpp::NumericVector pbivnorm__rcpp_wls( Rcpp::NumericVector x, Rcpp::NumericVect
 ///********************************************************************
 
 // [[Rcpp::export]]
-NumericMatrix minus_mat(const NumericMatrix& X, const NumericVector& Y) {
+Rcpp::NumericMatrix minus_mat(const Rcpp::NumericMatrix& X, const NumericVector& Y) {
   int nrow = X.nrow();
   int ncol = X.ncol();
   
   // Create output matrix
-  NumericMatrix result(nrow, ncol);
+  Rcpp::NumericMatrix result(nrow, ncol);
   
   // Subtract mus from each row of X
   for (int i = 0; i < nrow; i++) {
@@ -191,8 +191,8 @@ NumericMatrix minus_mat(const NumericMatrix& X, const NumericVector& Y) {
 
 
 // [[Rcpp::export]]
-NumericMatrix createDummies(const NumericMatrix& X, 
-                            const IntegerVector& lv) {
+Rcpp::NumericMatrix createDummies(const Rcpp::NumericMatrix& X, 
+                            const Rcpp::IntegerVector& lv) {
   
   int ntot = X.nrow();  // Number of observations
   int nvar = X.ncol();  // Number of variables
@@ -204,7 +204,7 @@ NumericMatrix createDummies(const NumericMatrix& X,
   }
   
   // Create output matrix
-  NumericMatrix Xd(ntot, total_dummy_cols);
+  Rcpp::NumericMatrix Xd(ntot, total_dummy_cols);
   
   int current_col = 0;  // Track current column in output matrix
   
@@ -214,7 +214,7 @@ NumericMatrix createDummies(const NumericMatrix& X,
     int ndummy = ncat - 1;       // Number of dummy variables for this variable
     
     // Get the data for this variable
-    NumericVector x = X(_, var);
+    Rcpp::NumericVector x = X(_, var);
     
     // Find minimum value
     double minx = min(x);
@@ -239,10 +239,10 @@ NumericMatrix createDummies(const NumericMatrix& X,
 }
 
 
-NumericVector concat_two(NumericVector A, NumericVector B) {
+Rcpp::NumericVector concat_two(Rcpp::NumericVector A, Rcpp::NumericVector B) {
   int nA = A.length();
   int nB = B.length();
-  NumericVector C(nA + nB);
+  Rcpp::NumericVector C(nA + nB);
   
   // Copy A
   for(int i = 0; i < nA; i++) {
@@ -258,7 +258,7 @@ NumericVector concat_two(NumericVector A, NumericVector B) {
 }
 
 
-std::vector<std::vector<int>> getCols(const IntegerVector& lv, int nvar) {
+std::vector<std::vector<int>> getCols(const Rcpp::IntegerVector& lv, int nvar) {
   std::vector<std::vector<int>> result(nvar, std::vector<int>(2));
   int maxcol = -1;
   
@@ -444,10 +444,10 @@ Rcpp::NumericVector apply_get_joint_exp(Rcpp::List combs,
 
 
 // [[Rcpp::export]]
-Rcpp::NumericVector apply_get_mus(const NumericVector& th, 
-                                  const IntegerVector& lv, 
+Rcpp::NumericVector apply_get_mus(const Rcpp::NumericVector& th, 
+                                  const Rcpp::IntegerVector& lv, 
                                   int nvar, 
-                                  const List& catvals){
+                                  const Rcpp::List& catvals){
   
   
   Rcpp::NumericVector result(nvar);
@@ -476,7 +476,7 @@ Rcpp::NumericVector apply_get_mus(const NumericVector& th,
     for (int i = 0; i<= max_lv_idx; i++){
       double prob_cat;
       
-      IntegerVector catvals_var = catvals[var];
+      Rcpp::IntegerVector catvals_var = catvals[var];
       double cat_val = catvals_var[i];
       
       if (i==0){
@@ -606,12 +606,12 @@ Rcpp::NumericMatrix create_upper_weight_matrix(const Rcpp::NumericVector& th,
 
 
 // [[Rcpp::export]]
-NumericVector compute_sigma(const NumericVector& joint_exps, 
-                            const NumericVector& mus) {
+Rcpp::NumericVector compute_sigma(const Rcpp::NumericVector& joint_exps, 
+                            const Rcpp::NumericVector& mus) {
   int n = mus.size();
   
   // Pre-allocate result
-  NumericVector sigma = clone(joint_exps);  // Copy joint_exps
+  Rcpp::NumericVector sigma = clone(joint_exps);  // Copy joint_exps
   
   // Subtract mu_i * mu_j from each element
   int idx = 0;
@@ -628,12 +628,12 @@ NumericVector compute_sigma(const NumericVector& joint_exps,
 
 
 // [[Rcpp::export]]
-NumericMatrix compute_vech_by_row(const NumericMatrix& mat) {
+Rcpp::NumericMatrix compute_vech_by_row(const Rcpp::NumericMatrix& mat) {
   int nrow = mat.nrow();
   int p = mat.ncol();
   int n_pairs = p * (p - 1) / 2;
   
-  NumericMatrix output(nrow, n_pairs);  
+  Rcpp::NumericMatrix output(nrow, n_pairs);  
   
   for (int i = 0; i < nrow; i++) {
     int idx = 0;
@@ -652,21 +652,21 @@ NumericMatrix compute_vech_by_row(const NumericMatrix& mat) {
 
 
 // [[Rcpp::export]]
-List x2GLIST_withtheta(NumericVector x,
-                       List m_free_idx,
-                       List x_free_idx,
-                       List GLIST_template,
-                       LogicalVector isSymmetric) {
+Rcpp::List x2GLIST_withtheta(Rcpp::NumericVector x,
+                       Rcpp::List m_free_idx,
+                       Rcpp::List x_free_idx,
+                       Rcpp::List GLIST_template,
+                       Rcpp::LogicalVector isSymmetric) {
   
-  List GLIST = clone(GLIST_template);
+  Rcpp::List GLIST = clone(GLIST_template);
   int n_matrices = GLIST.size();
   bool do_symmetric = (isSymmetric.size() > 0);
   
   // Step 1: Assign free parameters
   for (int mm = 0; mm < n_matrices; mm++) {
-    NumericMatrix mat = GLIST[mm];
-    IntegerVector m_idx = m_free_idx[mm];
-    IntegerVector x_idx = x_free_idx[mm];
+    Rcpp::NumericMatrix mat = GLIST[mm];
+    Rcpp::IntegerVector m_idx = m_free_idx[mm];
+    Rcpp::IntegerVector x_idx = x_free_idx[mm];
     
     if (m_idx.size() == 0) continue;
     
@@ -694,9 +694,9 @@ List x2GLIST_withtheta(NumericVector x,
   // Simplified: theta = 1 - diag(lambda %*% psi %*% t(lambda))
   // since delta = 1 for all variables
   
-  NumericMatrix lambda = GLIST[0];
-  NumericMatrix psi = GLIST[2];
-  NumericMatrix theta = GLIST[1];
+  Rcpp::NumericMatrix lambda = GLIST[0];
+  Rcpp::NumericMatrix psi = GLIST[2];
+  Rcpp::NumericMatrix theta = GLIST[1];
   
   int nvar = lambda.nrow();
   int nfac = lambda.ncol();
@@ -748,7 +748,7 @@ Rcpp::NumericMatrix compute_sigma_hat(const Rcpp::NumericMatrix& lambda,
 
 ///********************************************************************
 // [[Rcpp::export]]
-NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model_context){
+Rcpp::NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model_context){
   
   //GLIST
   Rcpp::List m_free_idx = model_context["m.free.idx"];
@@ -762,49 +762,49 @@ NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model_conte
   
   
   //simga_hat
-  NumericMatrix lambda = GLIST["lambda"];	
-  NumericMatrix psi = GLIST["psi"];
-  NumericMatrix theta = GLIST["theta"];
+  Rcpp::NumericMatrix lambda = GLIST["lambda"];	
+  Rcpp::NumericMatrix psi = GLIST["psi"];
+  Rcpp::NumericMatrix theta = GLIST["theta"];
   
   Rcpp::NumericMatrix sigma_hat = compute_sigma_hat(lambda,psi,theta);
   
   //th.pr
-  NumericMatrix tau = GLIST["tau"];
-  NumericVector th = tau;
-  NumericVector th_pr = pbv_rcpp_pnorm(tau*-1);
+  Rcpp::NumericMatrix tau = GLIST["tau"];
+  Rcpp::NumericVector th = tau;
+  Rcpp::NumericVector th_pr = pbv_rcpp_pnorm(tau*-1);
   
   //mus
-  IntegerVector lv = model_context["lv"];
+  Rcpp::IntegerVector lv = model_context["lv"];
   int nvar = model_context["nvar"];
-  List catvals = model_context["catvals"];
-  NumericVector mus = apply_get_mus(th, lv, nvar,  catvals);
+  Rcpp::List catvals = model_context["catvals"];
+  Rcpp::NumericVector mus = apply_get_mus(th, lv, nvar,  catvals);
   
   //sigma
-  List combs = create_combs(nvar,sigma_hat);
-  NumericVector joint_exps = apply_get_joint_exp(combs,th,lv,nvar,catvals);
-  NumericVector sigma = compute_sigma(joint_exps,mus);
+  Rcpp::List combs = create_combs(nvar,sigma_hat);
+  Rcpp::NumericVector joint_exps = apply_get_joint_exp(combs,th,lv,nvar,catvals);
+  Rcpp::NumericVector sigma = compute_sigma(joint_exps,mus);
   
   //concat
   return(concat_two(th_pr,sigma));
 }
 
 // [[Rcpp::export]]
-NumericMatrix compute_jacobian_fast(
+Rcpp::NumericMatrix compute_jacobian_fast(
     Rcpp::NumericVector params, 
     Rcpp::List model_context,
     double eps = 1e-4) {
   
   int n_params = params.size();
-  NumericVector f_base = compute_moments(params, model_context);
+  Rcpp::NumericVector f_base = compute_moments(params, model_context);
   int n_outputs = f_base.size();
   
-  NumericMatrix J(n_outputs, n_params);
+  Rcpp::NumericMatrix J(n_outputs, n_params);
   
   // Pre-allocate working vectors (ONCE)
-  NumericVector params_plus = clone(params);
-  NumericVector params_minus = clone(params);
-  NumericVector f_plus(n_outputs);
-  NumericVector f_minus(n_outputs);
+  Rcpp::NumericVector params_plus = clone(params);
+  Rcpp::NumericVector params_minus = clone(params);
+  Rcpp::NumericVector f_plus(n_outputs);
+  Rcpp::NumericVector f_minus(n_outputs);
   
   for (int j = 0; j < n_params; j++) {
     double original_val = params[j];

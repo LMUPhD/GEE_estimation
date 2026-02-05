@@ -1,27 +1,31 @@
 setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
-#source("application/univ_simu.R") #simulate data (univariate model)
-source("application/multi_simu.R") #simulate data (multivariate model)
+source("application/univ_simu.R") #simulate data (univariate model)
+#source("application/multi_simu.R") #simulate data (multivariate model)
 
 
 ################################################################################
 ########################## GEE estimation non-binary ###########################
 ################################################################################
 
-model_lav = '
-  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
-  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
-  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
-model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 6, ID=1000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
-Data = fits_random[["data"]][["data1"]]
 
-
-
-#fits_random <- datagen(schwellen = 4, ID=1000, times=1, items=5) # categories
+fits_random <- datagen(schwellen = 3, ID=1000, times=1, items=5) # categories
 #real_params = c(fits_random$betas$beta1[-1],as.vector(fits_random$kappas$kappa1),fits_random$vars$var1)
+Data = fits_random[["data"]][["data1"]]
+Data = Data-1
+model = fits_random[["model"]][[1]]
+#Data = rbind(fits_random[["data"]][["data1"]],fits_random[["data"]][["data2"]])
+
+
+
+
+#model_lav = '
+#  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
+#  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
+#  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
+#model = model_lav
+#fits_random <- datagen(model=model_lav, schwellen = 6, ID=500, times=2, items=3,latvar=3, rmsea_cutoff = 0.9) 
 #Data = fits_random[["data"]][["data1"]]
-##Data = Data-1
-#model = fits_random[["model"]][[1]]
+
 
 
 
@@ -115,6 +119,9 @@ for(iter in seq_len(max_iter)) {
   ###e
   e = cbind(e1,e2)
   
+  ##
+  sat_params = c(th.pr,sigma)
+  
   ###weigthing matrix
   
   #get sigma_indi
@@ -175,34 +182,73 @@ for(iter in seq_len(max_iter)) {
 }
 
 
-#### Compute model fit test statistics
-nsatpar = ncol(W)
-#R = sum(W != 0)
-#GF = 1 - sum( apply(e, 1, FUN = function(ei){t(ei) %*% W.inv %*% ei}) ) / ((ntot-1)*nsatpar)
-#this values coult be bootstrapped... that too cost intensiv though...
-
-# compute naive deviance 
-Tl = sum( apply(e, 1, FUN = function(ei){t(ei) %*% W.inv %*% ei}) ) / ntot
-
-#compute P0 and P1
-P0 = DBiD / ntot
-P1 = (t(Delta) %*% W.inv %*% t(e)%*%e %*% W.inv %*% Delta) / ntot
-P = solve(P0)%*%P1
-
-#compute d_bar
-r = nsatpar - npar
-d_bar = tr(P)/r
-#d_bar = tr(P1)/tr(P0) #doesnt work...
-
-#compute test stat
-Ta = Tl/d_bar
-
-#compute p-value
-pvalue_gee = pchisq(q=Ta, df=r, lower.tail=FALSE)
-rmsea_gee = sqrt(pmax((Ta / ntot) / r - 1 / ntot, 0)) 
 
 
 #### Compute standard errors
+Meat =  t(Delta) %*% W.inv %*% t(e)%*%e %*% W.inv %*% Delta #meat in sandwich...
+var_par = solve(DBiD) %*% Meat %*% solve(DBiD) #sandwich
+SEs = sqrt(diag(var_par))
+SEs
+
+
+#### Compute model fit test statistics
+#1 - (sum( apply(e, 1, FUN = function(ei){t(ei) %*% W.inv %*% ei}) ) / ((ntot-1)*ncol(W)) )      #like in liang1994...
+sum.SCORES %*% solve(var_par) %*% sum.SCORES
+sum.SCORES %*% solve(cov(SCORES)) %*% sum.SCORES
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### Test rotnitzky1990 --> doesn't work! Maybe for Wald tests of sorts...
+# compute naive test statistic 
+Tl = sum( apply(e, 1, FUN = function(ei){t(ei) %*% W.inv %*% ei}) ) /ntot       #doesn't work!!!
+pchisq(q=Tl, df=ncol(W), lower.tail=FALSE)
+
+
+#compute P0 and P1
+P0 = DBiD / ntot    
+P1 = Meat / ntot
+P = solve(P0)%*%P1
+ds = eigen(P)$values    #weights are eigenvalues of P
+
+#compute d_bar
+r = npar
+d_bar = sum(ds)/r
+
+#compute second order adjustment
+a2 = sum( (ds - d_bar)**2) / ((d_bar**2)*r)
+
+#compute test stat
+Ta = Tl/d_bar
+#compute p-value
+pchisq(q=Ta, df=r, lower.tail=FALSE)
+sqrt(pmax((Ta / ntot) / r - 1 / ntot, 0)) 
+
+
+#adjustet test stat
+Tr = Tl/ ((1+a2)*d_bar)
+v= r / (1+a2)
+pchisq(q=Tr, df=v, lower.tail=FALSE)
+sqrt(pmax((Tr / ntot) / v - 1 / ntot, 0)) 
+
+
 
 
 
@@ -213,7 +259,18 @@ rmsea_gee = sqrt(pmax((Ta / ntot) / r - 1 / ntot, 0))
 ################################################################################
 
 #### compare GEE scores
-fit.wls <- lavaan::cfa(model_lav, data = Data, ordered = TRUE, estimator = "WLS", std.lv=F )
+fit.wls <- lavaan::cfa(model, data = Data, ordered = TRUE, estimator = "WLS", std.lv=F )
+fitMeasures(fit.wls)["pvalue"]
+fitMeasures(fit.wls)["rmsea"]
+
+
+
+
+
+
+
+#############
+
 coef(fit.wls) - new.x 
 
 model_mirt <- mirt::mirt.model('
