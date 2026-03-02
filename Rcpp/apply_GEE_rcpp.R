@@ -1,4 +1,4 @@
-setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
+setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
 #source("application/univ_simu.R") #simulate data (univariate model)
 source("application/multi_simu.R") #simulate data (multivariate model)
 
@@ -23,7 +23,7 @@ model_lav = '
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
 model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 6, ID=1000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
+fits_random <- datagen(model=model_lav, schwellen = 1, ID=1000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
 Data = fits_random[["data"]][["data1"]]
 
 
@@ -46,21 +46,21 @@ lavmodel       <- fit0@Model
 lavsamplestats <- fit0@SampleStats
 lavoptions     <- fit0@Options
 
-#Data
+#Data and relevant info about data
 X <- lavdata@X[[1]]
-Xd = createDummies(X,lv)
-
 ntab <- unlist(lavdata@norig)
 ntot <- sum(ntab)
 npar <- sum(fit0@ParTable$free > 0L & !duplicated(fit0@ParTable$free))
 nvar <- ncol(lavsamplestats@cov[[1]])
 lv = lavdata@ov[["nlev"]]
 catvals = get_unique_values_per_column(X) 
-
+Xd = createDummies(X,lv)
 
 
 #model context for compute.moments
 model.context = list()
+model.context[["data"]] = X 
+model.context[["data_dummies"]] = Xd 
 model.context[["m.free.idx"]] <- lavmodel@m.free.idx
 model.context[["x.free.idx"]] <- lavmodel@x.free.idx
 model.context[["GLIST.template"]] <- lavmodel@GLIST
@@ -68,13 +68,8 @@ model.context[["isSymmetric"]] <- lavmodel@isSymmetric
 model.context[["lv"]] = lv
 model.context[["nvar"]] = nvar
 model.context[["catvals"]] = catvals
-model.context[["data"]] = X 
-model.context[["data_dummies"]] = Xd 
 
-m_free_idx = model.context[["m.free.idx"]]
-x_free_idx = model.context[["x.free.idx"]]
-GLIST_template = model.context[["GLIST.template"]]
-isSymmetric = model.context[["isSymmetric"]]
+
 
 ###################
 
@@ -98,63 +93,16 @@ for(iter in seq_len(max_iter)) {
   #params !!
   params <- old.x
   
-  #empty matrix
-  Score.mat <- matrix(NA, ntot, npar) 
-  
-  
-  ################################################################################
-  ################################# GEE ##########################################
-  ################################################################################
-  
-  GLIST = x2GLIST_withtheta(params,m_free_idx,x_free_idx,
-                            GLIST_template,isSymmetric)
-  
-  lambda = GLIST[["lambda"]]
-  psi = GLIST[["psi"]]
-  theta = GLIST[["theta"]]
-  sigma_hat = compute_sigma_hat(lambda,psi,theta) 
-  
-  th = GLIST[["tau"]]
-  th.pr = pbv_rcpp_pnorm( th*-1)                                       #add the diagonal of the model implied matrix!                   
-  
-  
-  ###e1
-  e1 = minus_mat(Xd,th.pr)                     
-  
-  ###e2 
-  mus = apply_get_mus(th, lv, nvar,  catvals)
-  y_minus_mu = minus_mat(X, mus)                         
-  combs = create_combs(nvar,sigma_hat) 
-  joint_exps = apply_get_joint_exp(combs, th, lv, nvar, catvals) #E(y1y2)  
-  sigma =  compute_sigma(joint_exps,mus)  #E(y1y2)-mu1mu2
-  s_vech = compute_vech_by_row(y_minus_mu) #s=c( (y1-mu1)(y2-mu2)....
-  
-  e2 = minus_mat(s_vech,sigma)    
-  
-  
-  ###e
-  e = cbind(e1,e2)
-  
-  ##
-  sat_params = c(th.pr,sigma)
-  
-  ###weigthing matrix
-  
-  #get sigma_indi
-  mat1 = create_upper_weight_matrix(th, lv, nvar, sigma_hat)                                           
-  
-  diag2 = colMeans(s_vech^2) - sigma^2
-  mat2 = matrix(diag(c(diag2)),ncol=length(diag2) )
-  
-  W = lav_matrix_bdiag(mat1,mat2)
-  W.inv = solve(W)
-  
-  
-  #Delta
-  Delta <- compute_jacobian_fast(params,model.context)
+
   
   # Scores
-  SCORES <- t( t(Delta) %*% W.inv %*% t(e)  ) 
+  sc_list = compute_scores(params, model.context)
+  SCORES <- sc_list[["Scores"]]
+  Delta = sc_list[["Delta"]]
+  W.inv = sc_list[["W_inv"]]
+  e = sc_list[["e"]]
+  
+  #use scores...
   sum.SCORES <- colSums(SCORES)
   
   DBiD <- ntot * (t(Delta) %*% W.inv %*% Delta)

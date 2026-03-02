@@ -51,7 +51,7 @@ estfun.GEE <- function(object){
   ################################################################################
   
   #c++ function
-  Score_mat = compute_scores(params,model.context)
+  Score_mat = compute_scores(params,model.context)[[1]]
 
   # provide column names
   colnames(Score_mat) <- names(lav_object_inspect_coef(object,

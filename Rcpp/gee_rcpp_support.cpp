@@ -804,7 +804,7 @@ arma::mat block_diag_two(arma::mat mat1, arma::mat mat2) {
 
 
 // [[Rcpp::export]]
-Rcpp::NumericMatrix compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
+Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
   
   //GLIST
   Rcpp::List m_free_idx = model_context["m.free.idx"];
@@ -879,6 +879,13 @@ Rcpp::NumericMatrix compute_scores(Rcpp::NumericVector params, Rcpp::List model_
   arma::mat e_arma = as<arma::mat>(e);
   arma::mat Scores = (Delta_arma.t() * W_inv * e_arma.t()).t();
   
-  //concat
-  return(wrap(Scores));
+  //return list
+  return Rcpp::List::create(
+    Named("Scores") = Scores,           
+    Named("W_inv") = W_inv,    
+    Named("Delta") = Delta,
+    Named("e") = e
+  );
+  
+  
 }
