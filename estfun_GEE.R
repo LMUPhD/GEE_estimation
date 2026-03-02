@@ -7,11 +7,11 @@ estfun.GEE <- function(object){
   compute.moments <- function(params, lavmodel = NULL) {
     GLIST <- lav_model_x2GLIST(lavmodel = lavmodel, x=params, type="free")
     Sigma.hat <- computeSigmaHat(lavmodel = lavmodel, GLIST = GLIST)
-    polychors = Sigma.hat[[1]]
+    sigma_hat = Sigma.hat[[1]]
     th = as.vector(GLIST[["tau"]])
     th.pr = pnorm(th*-1)
     mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
-    combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(polychors,diagonal=FALSE) )           
+    combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) )           
     joint_exps = apply(combs, 2L, function(x) get_joint_exp(x, th, lv, nvar, catvals)  ) #E(y1y2) 
     sigma =  joint_exps - t(  lavaan::lav_matrix_vech(tcrossprod(mus) ,diagonal=FALSE) )  #E(y1y2)-mu1mu2
     return(c(th.pr,sigma))
@@ -42,7 +42,7 @@ estfun.GEE <- function(object){
   ################################################################################
   
   #polychoric corr
-  polychors = object@Fit@Sigma.hat[[1]] 
+  sigma_hat = object@Fit@Sigma.hat[[1]] 
 
   th = object@Fit@TH[[1]]
   th.pr = pnorm( th*-1)                                       #add the diagonal of the model implied matrix!                   
@@ -61,7 +61,7 @@ estfun.GEE <- function(object){
   mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
   y_minus_mu = t( apply(X, 1L, function(x) x - mus ) ) 
   
-  combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(polychors,diagonal=FALSE) ) 
+  combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) ) 
   joint_exps = apply(combs, 2L, function(x) get_joint_exp(x, th, lv, nvar, catvals)  ) #E(y1y2)
   sigma =  joint_exps - t(  lavaan::lav_matrix_vech(tcrossprod(mus) ,diagonal=FALSE) )  #E(y1y2)-mu1mu2
   
@@ -82,7 +82,7 @@ estfun.GEE <- function(object){
   seqnc=c()
   for(l in seq(nvar)){ seqnc = c(seqnc,sapply(head(seq(lv[l]),-1), function(y) paste(l,y )  ))}
   combs_indi = combn(seqnc,2)
-  sigma_indi = apply(combs_indi, 2L, function(x) get_sigmas_indi(x, th, lv, nvar, polychors)  ) 
+  sigma_indi = apply(combs_indi, 2L, function(x) get_sigmas_indi(x, th, lv, nvar, sigma_hat)  ) 
   
   mat1 = matrix(0, ncol=length(th),nrow=length(th))
   mat1[lower.tri(mat1)] = sigma_indi 

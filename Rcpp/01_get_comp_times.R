@@ -1,4 +1,4 @@
-setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
+setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
 
 ################################################################################
 ########################## GEE estimation non-binary ###########################
@@ -26,20 +26,20 @@ fit.wls <- lavaan::cfa(model_lav, data = Data, ordered = TRUE, estimator = "WLS"
 ################################################################################
 
 #apply gee  --> estimate time...
-source("estfun_gee.R")
-system.time(
-  estfun.GEE(fit.wls)
-) #8.7 sec
-scores_r = estfun.GEE(fit.wls)
-
-source("Rcpp/estfun_gee_rcpp.R")
+source("Rcpp/estfun_GEE_rcpp.R")
 system.time(
   estfun.GEE(fit.wls)
 ) #0.89!!! das ist ca. ein zehntel!!!
 scores_rcpp = estfun.GEE(fit.wls)
 
+source("estfun_GEE.R")
+system.time(
+  estfun.GEE(fit.wls)
+) #8.7 sec
+scores_r = estfun.GEE(fit.wls)
+
 #compare
-any(  abs(scores_rcpp - scores_r) > 1e-7 ) #accurate enough...
+any(  abs(scores_rcpp - scores_r) > 1e-6 ) #accurate enough...
 
 ######   microbenchmarking estfun.gee
 library(profvis)

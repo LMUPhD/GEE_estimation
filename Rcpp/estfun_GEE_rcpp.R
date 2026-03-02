@@ -26,13 +26,17 @@ estfun.GEE <- function(object){
   X <- lavdata@X[[1]]
   Score.mat <- matrix(NA, ntot, npar) #empty matrix
   
-  
+  #levels and values 
   lv = lavdata@ov[["nlev"]]
-  catvals = get_unique_values_per_column(X)                                     
+  catvals = get_unique_values_per_column(X)  
   
+  #dummies
+  Xd = createDummies(X,lv)
   
   #model context for compute.moments
   model.context = list()
+  model.context[["data"]] = X
+  model.context[["data_dummies"]] = Xd
   model.context[["m.free.idx"]] <- lavmodel@m.free.idx
   model.context[["x.free.idx"]] <- lavmodel@x.free.idx
   model.context[["GLIST.template"]] <- lavmodel@GLIST
@@ -46,63 +50,74 @@ estfun.GEE <- function(object){
   ################################# GEE ##########################################
   ################################################################################
   
-  #polychoric corr
-  polychors = object@Fit@Sigma.hat[[1]] 
+  #c++ function
+  Score_mat = compute_scores(params,model.context)
 
-  th = object@Fit@TH[[1]]
-  th.pr = pbv_rcpp_pnorm( th*-1)                                       #add the diagonal of the model implied matrix!                   
-  
-  #dummies
-  Xd = createDummies(X,lv)
-  
-  
-  ###e1
-  e1 = minus_mat(Xd,th.pr)                     
-
-  ###e2 
-  mus = apply_get_mus(th, lv, nvar,  catvals)
-  y_minus_mu = minus_mat(X, mus)                         
-  combs = create_combs(nvar,polychors) 
-  joint_exps = apply_get_joint_exp(combs, th, lv, nvar, catvals) #E(y1y2)  
-  sigma =  compute_sigma(joint_exps,mus)  #E(y1y2)-mu1mu2
-  s_vech = compute_vech_by_row(y_minus_mu) #s=c( (y1-mu1)(y2-mu2)....
-  
-  e2 = minus_mat(s_vech,sigma)    
-  
-  
-  ###e
-  e = cbind(e1,e2)
-  
-  ###weigthing matrix
-  
-  #get sigma_indi
-  mat1 = create_upper_weight_matrix(th, lv, nvar, polychors)                                           
-
-  diag2 = colMeans(s_vech^2) - sigma^2
-  mat2 = matrix(diag(c(diag2)),ncol=length(diag2) )
-
-  W = lav_matrix_bdiag(mat1,mat2)
-  W.inv = solve(W)
-
-  
-  #Delta
-  Delta <- compute_jacobian_fast(params,model.context)
-
-  
-  ### combine matrices
-  Score.mat = t( t(Delta) %*% W.inv %*% t(e)  ) 
-  
-  
-  
-  ################################################################################
-  
-  
-  #Score.mat <- (-1/ntot) * Score.mat #scaling
-  
   # provide column names
-  colnames(Score.mat) <- names(lav_object_inspect_coef(object,
+  colnames(Score_mat) <- names(lav_object_inspect_coef(object,
                                                        type = "free", add.labels = TRUE))
   
-  return(Score.mat)
+  return(Score_mat)
   
+}
+
+
+
+################ lavaan functions
+lav_object_inspect_coef <- function(object, type = "free",
+                                    add.labels = FALSE, add.class = FALSE) {
+  
+  if(type == "user" || type == "all") {
+    type <- "user"
+    idx <- 1:length( object@ParTable$lhs )
+  } else if(type == "free") {
+    #idx <- which(object@ParTable$free > 0L & !duplicated(object@ParTable$free))
+    idx <- which(object@ParTable$free > 0L)
+  } else {
+    stop("lavaan ERROR: argument `type' must be one of free or user")
+  }
+  EST <- lav_object_inspect_est(object)
+  cof <- EST[idx]
+  
+  # labels?
+  if(add.labels) {
+    names(cof) <- lav_partable_labels(object@ParTable, type = type)
+  }
+  
+  # class
+  if(add.class) {
+    class(cof) <- c("lavaan.vector", "numeric")
+  }
+  
+  cof
+}
+
+
+lav_object_inspect_est <- function(object, unrotated = FALSE) {
+  
+  if(inherits(object, "lavaan")) {
+    # from 0.5-19, they are in the partable
+    if(!is.null(object@ParTable$est)) {
+      if(unrotated) {
+        OUT <- object@ParTable$est.unrotated
+      } else {
+        OUT <- object@ParTable$est
+      }
+    } else if(.hasSlot(object, "Fit")) {
+      # in < 0.5-19, we should look in @Fit@est
+      OUT <- object@Fit@est
+    } else {
+      PT <- parTable(object)
+      OUT <- rep(as.numeric(NA), length(PT$lhs))
+    }
+  } else {
+    # try generic coef()
+    OUT <- coef(object, type = "user")
+    if(is.matrix(OUT)) {
+      # lavaanList?
+      OUT <- rowMeans(OUT)
+    }
+  }
+  
+  OUT
 }

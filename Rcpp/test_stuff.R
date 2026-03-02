@@ -1,4 +1,4 @@
-setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
+setwd("C:\\Users\\classe\\Desktop\\Diss\\GEE_estimation")
 source("application/multi_simu.R") #simulate data (multivariate model)
 model_lav = '
   Eta1 =~ simuvar1 + simuvar2 + simuvar3 
@@ -16,12 +16,16 @@ object = fit.wls
 
 ################################################################################
 ################################################################################
+Rcpp::sourceCpp("Rcpp/test_stuff.cpp") 
+
+#### context
 lavdata        <- object@Data
 lavmodel  <- object@Model
 lavsamplestats <- object@SampleStats
 nvar <- ncol(lavsamplestats@cov[[1]])
 lv = lavdata@ov[["nlev"]]
 X <- lavdata@X[[1]]
+Xd = createDummies(X,lv)
 catvals = lapply(1:nvar, function(x)  as.numeric(names(table(X[,x]))) )
 #model context for compute.moments
 model.context = list()
@@ -32,11 +36,25 @@ model.context[["isSymmetric"]] <- lavmodel@isSymmetric
 model.context[["lv"]] = lv
 model.context[["nvar"]] = nvar
 model.context[["catvals"]] = catvals
+model.context[["data"]] = X
+model.context[["data_dummies"]] = Xd
+
 
 #params
 idx <- which(object@ParTable$free > 0L)
 est <- object@Fit@est
 params <- est[idx]
+
+############################# compute.scores ###################################
+scores_rcpp = compute_scores(params,model.context)
+
+
+
+
+
+
+############################### Jacobinian #####################################
+
 
 
 #R

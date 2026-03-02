@@ -1,59 +1,52 @@
-setResidualElements.LISREL <- function(MLIST = NULL,
-                                       num.idx = NULL,
-                                       ov.y.dummy.ov.idx = NULL,
-                                       ov.y.dummy.lv.idx = NULL) {
-  # remove num.idx from ov.y.dummy.*
-  if (length(num.idx) > 0L && length(ov.y.dummy.ov.idx) > 0L) {
-    n.idx <- which(ov.y.dummy.ov.idx %in% num.idx)
-    if (length(n.idx) > 0L) {
-      ov.y.dummy.ov.idx <- ov.y.dummy.ov.idx[-n.idx]
-      ov.y.dummy.lv.idx <- ov.y.dummy.lv.idx[-n.idx]
+# construct block diagonal matrix from a list of matrices
+# ... can contain multiple arguments, which will be coerced to a list
+#     or it can be a single list (of matrices
+lav_matrix_bdiag <- function(...) {
+  if (nargs() == 0L) {
+    return(matrix(0, 0, 0))
+  }
+  dots <- list(...)
+
+  # create list of matrices
+  if (is.list(dots[[1]])) {
+    mlist <- dots[[1]]
+  } else {
+    mlist <- dots
+  }
+  if (length(mlist) == 1L) {
+    return(mlist[[1]])
+  }
+
+  # more than 1 matrix
+  nmat <- length(mlist)
+  nrows <- sapply(mlist, NROW)
+  crows <- cumsum(nrows)
+  ncols <- sapply(mlist, NCOL)
+  ccols <- cumsum(ncols)
+  trows <- sum(nrows)
+  tcols <- sum(ncols)
+  x <- numeric(trows * tcols)
+
+  for (m in seq_len(nmat)) {
+    if (m > 1L) {
+      rcoffset <- trows * ccols[m - 1] + crows[m - 1]
+    } else {
+      rcoffset <- 0L
     }
+    m.idx <- (rep((0:(ncols[m] - 1L)) * trows, each = nrows[m]) +
+      rep(1:nrows[m], ncols[m]) + rcoffset)
+    x[m.idx] <- mlist[[m]]
   }
-  
-  # force non-numeric theta elements to be zero
-  if (length(num.idx) > 0L) {
-    diag(MLIST$theta)[-num.idx] <- 0.0
-  } else {
-    diag(MLIST$theta) <- 0.0
-  }
-  if (length(ov.y.dummy.ov.idx) > 0L) {
-    MLIST$psi[cbind(ov.y.dummy.lv.idx, ov.y.dummy.lv.idx)] <- 0.0
-  }
-  
-  # special case: PSI=0, and lambda=I (eg ex3.12)
-  if (ncol(MLIST$psi) > 0L &&
-      sum(diag(MLIST$psi)) == 0.0 && all(diag(MLIST$lambda) == 1)) {
-    ### FIXME: more elegant/general solution??
-    diag(MLIST$psi) <- 1
-    Sigma.hat <- computeSigmaHat.LISREL(MLIST = MLIST, delta = FALSE)
-    diag.Sigma <- diag(Sigma.hat) - 1.0
-  } else if (ncol(MLIST$psi) == 0L) {
-    diag.Sigma <- rep(0, ncol(MLIST$theta))
-  } else {
-    Sigma.hat <- computeSigmaHat.LISREL(MLIST = MLIST, delta = FALSE)
-    diag.Sigma <- diag(Sigma.hat)
-  }
-  
-  if (is.null(MLIST$delta)) {
-    delta <- rep(1, length(diag.Sigma))
-  } else {
-    delta <- MLIST$delta
-  }
-  # theta = DELTA^(-2) - diag( LAMBDA (I-B)^-1 PSI (I-B)^-T t(LAMBDA) )
-  RESIDUAL <- as.vector(1 / (delta * delta) - diag.Sigma)
-  if (length(num.idx) > 0L) {
-    diag(MLIST$theta)[-num.idx] <- RESIDUAL[-num.idx]
-  } else {
-    diag(MLIST$theta) <- RESIDUAL
-  }
-  
-  # move ov.y.dummy 'RESIDUAL' elements from THETA to PSI
-  if (length(ov.y.dummy.ov.idx) > 0L) {
-    MLIST$psi[cbind(ov.y.dummy.lv.idx, ov.y.dummy.lv.idx)] <-
-      MLIST$theta[cbind(ov.y.dummy.ov.idx, ov.y.dummy.ov.idx)]
-    MLIST$theta[cbind(ov.y.dummy.ov.idx, ov.y.dummy.ov.idx)] <- 0.0
-  }
-  
-  MLIST
+
+  attr(x, "dim") <- c(trows, tcols)
+  x
 }
+
+diag2 = colMeans(s_vech^2) - sigma^2
+mat2 = matrix(diag(c(diag2)),ncol=length(diag2) )
+
+W = lav_matrix_bdiag(mat1,mat2)
+W.inv = solve(W)
+  
+  
+  

@@ -1,6 +1,6 @@
 setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
-source("application/univ_simu.R") #simulate data (univariate model)
-#source("application/multi_simu.R") #simulate data (multivariate model)
+#source("application/univ_simu.R") #simulate data (univariate model)
+source("application/multi_simu.R") #simulate data (multivariate model)
 
 
 ################################################################################
@@ -8,33 +8,79 @@ source("application/univ_simu.R") #simulate data (univariate model)
 ################################################################################
 
 
-fits_random <- datagen(schwellen = 3, ID=1000, times=1, items=5) # categories
+#fits_random <- datagen(schwellen = 3, ID=1000, times=1, items=5) # categories
 #real_params = c(fits_random$betas$beta1[-1],as.vector(fits_random$kappas$kappa1),fits_random$vars$var1)
-Data = fits_random[["data"]][["data1"]]
-Data = Data-1
-model = fits_random[["model"]][[1]]
+#Data = fits_random[["data"]][["data1"]]
+#Data = Data-1
+#model = fits_random[["model"]][[1]]
 #Data = rbind(fits_random[["data"]][["data1"]],fits_random[["data"]][["data2"]])
 
 
 
 
-#model_lav = '
-#  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
-#  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
-#  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
-#model = model_lav
-#fits_random <- datagen(model=model_lav, schwellen = 6, ID=500, times=2, items=3,latvar=3, rmsea_cutoff = 0.9) 
-#Data = fits_random[["data"]][["data1"]]
+model_lav = '
+  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
+  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
+  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
+model = model_lav
+fits_random <- datagen(model=model_lav, schwellen = 6, ID=1000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
+Data = fits_random[["data"]][["data1"]]
 
 
 
 
-################################################################ My Code
+
+################################################################################
+############################### Estimation #####################################
+################################################################################
+Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
+
+
+
+###empty model
 fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "WLS",ordered = T)
+
+# shortcuts
+lavdata        <- fit0@Data
+lavmodel       <- fit0@Model
+lavsamplestats <- fit0@SampleStats
+lavoptions     <- fit0@Options
+
+#Data
+X <- lavdata@X[[1]]
+Xd = createDummies(X,lv)
+
+ntab <- unlist(lavdata@norig)
+ntot <- sum(ntab)
+npar <- sum(fit0@ParTable$free > 0L & !duplicated(fit0@ParTable$free))
+nvar <- ncol(lavsamplestats@cov[[1]])
+lv = lavdata@ov[["nlev"]]
+catvals = get_unique_values_per_column(X) 
+
+
+
+#model context for compute.moments
+model.context = list()
+model.context[["m.free.idx"]] <- lavmodel@m.free.idx
+model.context[["x.free.idx"]] <- lavmodel@x.free.idx
+model.context[["GLIST.template"]] <- lavmodel@GLIST
+model.context[["isSymmetric"]] <- lavmodel@isSymmetric
+model.context[["lv"]] = lv
+model.context[["nvar"]] = nvar
+model.context[["catvals"]] = catvals
+model.context[["data"]] = X 
+model.context[["data_dummies"]] = Xd 
+
+m_free_idx = model.context[["m.free.idx"]]
+x_free_idx = model.context[["x.free.idx"]]
+GLIST_template = model.context[["GLIST.template"]]
+isSymmetric = model.context[["isSymmetric"]]
+
+###################
+
 coef(fit0)
 start.x <- coef(fit0)
 
-Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
 
 # estimate parameters using GEE
 max_iter <- 200L
@@ -47,59 +93,29 @@ for(iter in seq_len(max_iter)) {
   print(old.x)
   cat("\n")
   
-  # insert parameters in model matrices
-  object <- sem(model, data = Data, do.fit = FALSE, start = old.x, estimator = "WLS",ordered = T)
+
   
+  #params !!
+  params <- old.x
   
-  # shortcuts
-  lavdata        <- object@Data
-  lavmodel       <- object@Model
-  lavsamplestats <- object@SampleStats
-  lavoptions     <- object@Options
-  
-  
-  ntab <- unlist(lavdata@norig)
-  ntot <- sum(ntab)
-  npar <- sum(object@ParTable$free > 0L & !duplicated(object@ParTable$free))
-  nvar <- ncol(lavsamplestats@cov[[1]])
-  
-  #params
-  idx <- which(object@ParTable$free > 0L)
-  est <- object@Fit@est
-  params <- est[idx]
-  
-  #moments <- lavaan::fitted(object)
-  X <- lavdata@X[[1]]
-  Score.mat <- matrix(NA, ntot, npar) #empty matrix
-  
-  
-  lv = lavdata@ov[["nlev"]]
-  catvals = get_unique_values_per_column(X)                                     
-  
-  
-  #model context for compute.moments
-  model.context = list()
-  model.context[["m.free.idx"]] <- lavmodel@m.free.idx
-  model.context[["x.free.idx"]] <- lavmodel@x.free.idx
-  model.context[["GLIST.template"]] <- lavmodel@GLIST
-  model.context[["isSymmetric"]] <- lavmodel@isSymmetric
-  model.context[["lv"]] = lv
-  model.context[["nvar"]] = nvar
-  model.context[["catvals"]] = catvals
+  #empty matrix
+  Score.mat <- matrix(NA, ntot, npar) 
   
   
   ################################################################################
   ################################# GEE ##########################################
   ################################################################################
   
-  #polychoric corr
-  polychors = object@Fit@Sigma.hat[[1]] 
+  GLIST = x2GLIST_withtheta(params,m_free_idx,x_free_idx,
+                            GLIST_template,isSymmetric)
   
-  th = object@Fit@TH[[1]]
+  lambda = GLIST[["lambda"]]
+  psi = GLIST[["psi"]]
+  theta = GLIST[["theta"]]
+  sigma_hat = compute_sigma_hat(lambda,psi,theta) 
+  
+  th = GLIST[["tau"]]
   th.pr = pbv_rcpp_pnorm( th*-1)                                       #add the diagonal of the model implied matrix!                   
-  
-  #dummies
-  Xd = createDummies(X,lv)
   
   
   ###e1
@@ -108,7 +124,7 @@ for(iter in seq_len(max_iter)) {
   ###e2 
   mus = apply_get_mus(th, lv, nvar,  catvals)
   y_minus_mu = minus_mat(X, mus)                         
-  combs = create_combs(nvar,polychors) 
+  combs = create_combs(nvar,sigma_hat) 
   joint_exps = apply_get_joint_exp(combs, th, lv, nvar, catvals) #E(y1y2)  
   sigma =  compute_sigma(joint_exps,mus)  #E(y1y2)-mu1mu2
   s_vech = compute_vech_by_row(y_minus_mu) #s=c( (y1-mu1)(y2-mu2)....
@@ -125,7 +141,7 @@ for(iter in seq_len(max_iter)) {
   ###weigthing matrix
   
   #get sigma_indi
-  mat1 = create_upper_weight_matrix(th, lv, nvar, polychors)                                           
+  mat1 = create_upper_weight_matrix(th, lv, nvar, sigma_hat)                                           
   
   diag2 = colMeans(s_vech^2) - sigma^2
   mat2 = matrix(diag(c(diag2)),ncol=length(diag2) )
@@ -193,28 +209,6 @@ SEs
 
 #### Compute model fit test statistics
 #1 - (sum( apply(e, 1, FUN = function(ei){t(ei) %*% W.inv %*% ei}) ) / ((ntot-1)*ncol(W)) )      #like in liang1994...
-sum.SCORES %*% solve(var_par) %*% sum.SCORES
-sum.SCORES %*% solve(cov(SCORES)) %*% sum.SCORES
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 ### Test rotnitzky1990 --> doesn't work! Maybe for Wald tests of sorts...
 # compute naive test statistic 
