@@ -54,70 +54,10 @@ estfun.GEE <- function(object){
   Score_mat = compute_scores(params,model.context)[[1]]
 
   # provide column names
-  colnames(Score_mat) <- names(lav_object_inspect_coef(object,
-                                                       type = "free", add.labels = TRUE))
+  colnames(Score_mat) <- lav_partable_labels(object@ParTable, type = "free")
   
   return(Score_mat)
   
 }
 
 
-
-################ lavaan functions
-lav_object_inspect_coef <- function(object, type = "free",
-                                    add.labels = FALSE, add.class = FALSE) {
-  
-  if(type == "user" || type == "all") {
-    type <- "user"
-    idx <- 1:length( object@ParTable$lhs )
-  } else if(type == "free") {
-    #idx <- which(object@ParTable$free > 0L & !duplicated(object@ParTable$free))
-    idx <- which(object@ParTable$free > 0L)
-  } else {
-    stop("lavaan ERROR: argument `type' must be one of free or user")
-  }
-  EST <- lav_object_inspect_est(object)
-  cof <- EST[idx]
-  
-  # labels?
-  if(add.labels) {
-    names(cof) <- lav_partable_labels(object@ParTable, type = type)
-  }
-  
-  # class
-  if(add.class) {
-    class(cof) <- c("lavaan.vector", "numeric")
-  }
-  
-  cof
-}
-
-
-lav_object_inspect_est <- function(object, unrotated = FALSE) {
-  
-  if(inherits(object, "lavaan")) {
-    # from 0.5-19, they are in the partable
-    if(!is.null(object@ParTable$est)) {
-      if(unrotated) {
-        OUT <- object@ParTable$est.unrotated
-      } else {
-        OUT <- object@ParTable$est
-      }
-    } else if(.hasSlot(object, "Fit")) {
-      # in < 0.5-19, we should look in @Fit@est
-      OUT <- object@Fit@est
-    } else {
-      PT <- parTable(object)
-      OUT <- rep(as.numeric(NA), length(PT$lhs))
-    }
-  } else {
-    # try generic coef()
-    OUT <- coef(object, type = "user")
-    if(is.matrix(OUT)) {
-      # lavaanList?
-      OUT <- rowMeans(OUT)
-    }
-  }
-  
-  OUT
-}

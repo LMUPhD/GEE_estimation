@@ -26,20 +26,23 @@ fit.wls <- lavaan::cfa(model_lav, data = Data, ordered = TRUE, estimator = "WLS"
 ################################################################################
 
 #apply gee  --> estimate time...
-source("Rcpp/estfun_GEE_rcpp.R")
-system.time(
-  estfun.GEE(fit.wls)
-) #0.89!!! das ist ca. ein zehntel!!!
-scores_rcpp = estfun.GEE(fit.wls)
-
 source("estfun_GEE.R")
 system.time(
   estfun.GEE(fit.wls)
 ) #8.7 sec
 scores_r = estfun.GEE(fit.wls)
 
+
+
+source("Rcpp/estfun_GEE_rcpp.R")
+system.time(
+  estfun.GEE(fit.wls)
+) 
+scores_rcpp = estfun.GEE(fit.wls)
+
+
 #compare
-any(  abs(scores_rcpp - scores_r) > 1e-6 ) #accurate enough...
+!any(  abs(scores_rcpp - scores_r) > 1e-6 ) #accurate enough...
 
 ######   microbenchmarking estfun.gee
 library(profvis)

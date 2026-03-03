@@ -158,7 +158,7 @@ double pbivnorm__rcpp_wls0(double x, double y, double rho) {
 }
 
 Rcpp::NumericVector pbivnorm__rcpp_wls( Rcpp::NumericVector x, Rcpp::NumericVector y,
-                                      Rcpp::NumericVector rho)
+                                        Rcpp::NumericVector rho)
 {
   int N = x.size();
   Rcpp::NumericVector res(N);
@@ -169,6 +169,38 @@ Rcpp::NumericVector pbivnorm__rcpp_wls( Rcpp::NumericVector x, Rcpp::NumericVect
   return res;
 }
 
+////** inner functions
+Rcpp::NumericVector concat_two(Rcpp::NumericVector A, Rcpp::NumericVector B) {
+  int nA = A.length();
+  int nB = B.length();
+  Rcpp::NumericVector C(nA + nB);
+  
+  // Copy A
+  for(int i = 0; i < nA; i++) {
+    C[i] = A[i];
+  }
+  
+  // Copy B
+  for(int j = 0; j < nB; j++) {
+    C[nA + j] = B[j];
+  }
+  
+  return C;
+}
+
+std::vector<std::vector<int>> getCols(const Rcpp::IntegerVector& lv, int nvar) {
+  std::vector<std::vector<int>> result(nvar, std::vector<int>(2));
+  int maxcol = -1;
+  
+  for (int i = 0; i < nvar; i++) {
+    int mincol = maxcol + 1;
+    maxcol = maxcol + lv[i] - 1;
+    result[i][0] = mincol;
+    result[i][1] = maxcol;
+  }
+  
+  return result;
+}
 
 Rcpp::NumericMatrix minus_mat(const Rcpp::NumericMatrix& X, const NumericVector& Y) {
   int nrow = X.nrow();
@@ -187,6 +219,32 @@ Rcpp::NumericMatrix minus_mat(const Rcpp::NumericMatrix& X, const NumericVector&
   return result;
 }
 
+arma::mat block_diag_two(arma::mat mat1, arma::mat mat2) {
+  // Get dimensions
+  int nrows1 = mat1.n_rows;
+  int ncols1 = mat1.n_cols;
+  int nrows2 = mat2.n_rows;
+  int ncols2 = mat2.n_cols;
+  
+  // Total dimensions
+  int trows = nrows1 + nrows2;
+  int tcols = ncols1 + ncols2;
+  
+  // Create result matrix filled with zeros
+  arma::mat result(trows, tcols, arma::fill::zeros);
+  
+  // Place first matrix in top-left corner
+  result.submat(0, 0, nrows1 - 1, ncols1 - 1) = mat1;
+  
+  // Place second matrix in bottom-right corner
+  result.submat(nrows1, ncols1, trows - 1, tcols - 1) = mat2;
+  
+  return result;
+}
+
+
+
+////** functions to export to used outside of function estfun_GEE
 // [[Rcpp::export]]
 Rcpp::NumericMatrix createDummies(const Rcpp::NumericMatrix& X, 
                             const Rcpp::IntegerVector& lv) {
@@ -235,37 +293,6 @@ Rcpp::NumericMatrix createDummies(const Rcpp::NumericMatrix& X,
   return Xd;
 }
 
-Rcpp::NumericVector concat_two(Rcpp::NumericVector A, Rcpp::NumericVector B) {
-  int nA = A.length();
-  int nB = B.length();
-  Rcpp::NumericVector C(nA + nB);
-  
-  // Copy A
-  for(int i = 0; i < nA; i++) {
-    C[i] = A[i];
-  }
-  
-  // Copy B
-  for(int j = 0; j < nB; j++) {
-    C[nA + j] = B[j];
-  }
-  
-  return C;
-}
-
-std::vector<std::vector<int>> getCols(const Rcpp::IntegerVector& lv, int nvar) {
-  std::vector<std::vector<int>> result(nvar, std::vector<int>(2));
-  int maxcol = -1;
-  
-  for (int i = 0; i < nvar; i++) {
-    int mincol = maxcol + 1;
-    maxcol = maxcol + lv[i] - 1;
-    result[i][0] = mincol;
-    result[i][1] = maxcol;
-  }
-  
-  return result;
-}
 
 // [[Rcpp::export]]
 Rcpp::List get_unique_values_per_column(const Rcpp::NumericMatrix& X) {
@@ -296,6 +323,29 @@ Rcpp::List get_unique_values_per_column(const Rcpp::NumericMatrix& X) {
   return result;
 }
 
+////** compute_sigma necessary for parameter estimation
+// [[Rcpp::export]]
+Rcpp::NumericVector compute_sigma(const Rcpp::NumericVector& joint_exps, 
+                                  const Rcpp::NumericVector& mus) {
+  int n = mus.size();
+  
+  // Pre-allocate result
+  Rcpp::NumericVector sigma = clone(joint_exps);  // Copy joint_exps
+  
+  // Subtract mu_i * mu_j from each element
+  int idx = 0;
+  for (int i = 0; i < n; i++) {
+    double mu_i = mus[i];
+    for (int j = i + 1; j < n; j++) {
+      sigma[idx] -= mu_i * mus[j];
+      idx++;
+    }
+  }
+  
+  return sigma;
+}
+
+////** functions to use inside of function estfun_GEE
 Rcpp::List create_combs(int nvar, const Rcpp::NumericMatrix& sigma_mat) {
   if (sigma_mat.nrow() != nvar || sigma_mat.ncol() != nvar) {
     stop("sigma_mat must be a square matrix of size nvar x nvar");
@@ -481,7 +531,7 @@ Rcpp::NumericVector apply_get_mus(const Rcpp::NumericVector& th,
 Rcpp::NumericMatrix create_upper_weight_matrix(const Rcpp::NumericVector& th,
                                    const Rcpp::IntegerVector& lv,
                                    int nvar,
-                                   const Rcpp::NumericMatrix& polychors) {
+                                   const Rcpp::NumericMatrix& sigma_hat) {
   
   // Convert inputs
   int n_th = th.size();
@@ -535,7 +585,7 @@ Rcpp::NumericMatrix create_upper_weight_matrix(const Rcpp::NumericVector& th,
       if (var_i == var_j) {
         p = 1.0;
       } else {
-        p = polychors(var_i, var_j);  // 0-based indexing
+        p = sigma_hat(var_i, var_j);  // 0-based indexing
       }
       
       // Get second threshold
@@ -576,26 +626,6 @@ Rcpp::NumericMatrix create_upper_weight_matrix(const Rcpp::NumericVector& th,
   }
   
   return weight_mat;
-}
-
-Rcpp::NumericVector compute_sigma(const Rcpp::NumericVector& joint_exps, 
-                            const Rcpp::NumericVector& mus) {
-  int n = mus.size();
-  
-  // Pre-allocate result
-  Rcpp::NumericVector sigma = clone(joint_exps);  // Copy joint_exps
-  
-  // Subtract mu_i * mu_j from each element
-  int idx = 0;
-  for (int i = 0; i < n; i++) {
-    double mu_i = mus[i];
-    for (int j = i + 1; j < n; j++) {
-      sigma[idx] -= mu_i * mus[j];
-      idx++;
-    }
-  }
-  
-  return sigma;
 }
 
 Rcpp::NumericMatrix compute_vech_by_row(const Rcpp::NumericMatrix& mat) {
@@ -777,32 +807,10 @@ Rcpp::NumericMatrix compute_jacobian_fast(
   return J;
 }
 
-arma::mat block_diag_two(arma::mat mat1, arma::mat mat2) {
-  // Get dimensions
-  int nrows1 = mat1.n_rows;
-  int ncols1 = mat1.n_cols;
-  int nrows2 = mat2.n_rows;
-  int ncols2 = mat2.n_cols;
-  
-  // Total dimensions
-  int trows = nrows1 + nrows2;
-  int tcols = ncols1 + ncols2;
-  
-  // Create result matrix filled with zeros
-  arma::mat result(trows, tcols, arma::fill::zeros);
-  
-  // Place first matrix in top-left corner
-  result.submat(0, 0, nrows1 - 1, ncols1 - 1) = mat1;
-  
-  // Place second matrix in bottom-right corner
-  result.submat(nrows1, ncols1, trows - 1, tcols - 1) = mat2;
-  
-  return result;
-}
 
 
 
-
+////** compute scores function!
 // [[Rcpp::export]]
 Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
   
