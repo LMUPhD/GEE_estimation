@@ -30,7 +30,6 @@ double pbv_rcpp_pnorm0( double z)
 
 ///********************************************************************
 ///** pbv_rcpp_pnorm
-// [[Rcpp::export]]
 Rcpp::NumericVector pbv_rcpp_pnorm( Rcpp::NumericVector x)
 {
     int N = x.size();
@@ -202,14 +201,14 @@ std::vector<std::vector<int>> getCols(const Rcpp::IntegerVector& lv, int nvar) {
   return result;
 }
 
-Rcpp::NumericMatrix minus_mat(const Rcpp::NumericMatrix& X, const NumericVector& Y) {
-  int nrow = X.nrow();
-  int ncol = X.ncol();
+arma::mat minus_mat(const arma::mat& X, const NumericVector& Y) {
+  int nrow = X.n_rows;
+  int ncol = X.n_cols;
   
   // Create output matrix
-  Rcpp::NumericMatrix result(nrow, ncol);
+  arma::mat result(nrow, ncol);
   
-  // Subtract mus from each row of X
+  // Subtract Y from each row of X
   for (int i = 0; i < nrow; i++) {
     for (int j = 0; j < ncol; j++) {
       result(i, j) = X(i, j) - Y[j];
@@ -246,11 +245,10 @@ arma::mat block_diag_two(arma::mat mat1, arma::mat mat2) {
 
 ////** functions to export to used outside of function estfun_GEE
 // [[Rcpp::export]]
-Rcpp::NumericMatrix createDummies(const Rcpp::NumericMatrix& X, 
-                            const Rcpp::IntegerVector& lv) {
+arma::mat createDummies(const arma::mat& X, const Rcpp::IntegerVector& lv) {
   
-  int ntot = X.nrow();  // Number of observations
-  int nvar = X.ncol();  // Number of variables
+  int ntot = X.n_rows;  // Number of observations
+  int nvar = X.n_cols;  // Number of variables
   
   // Calculate total number of dummy variables
   int total_dummy_cols = 0;
@@ -259,7 +257,7 @@ Rcpp::NumericMatrix createDummies(const Rcpp::NumericMatrix& X,
   }
   
   // Create output matrix
-  Rcpp::NumericMatrix Xd(ntot, total_dummy_cols);
+  arma::mat Xd(ntot, total_dummy_cols, fill::zeros);
   
   int current_col = 0;  // Track current column in output matrix
   
@@ -269,10 +267,10 @@ Rcpp::NumericMatrix createDummies(const Rcpp::NumericMatrix& X,
     int ndummy = ncat - 1;       // Number of dummy variables for this variable
     
     // Get the data for this variable
-    Rcpp::NumericVector x = X(_, var);
+    vec x = X.col(var);
     
     // Find minimum value
-    double minx = min(x);
+    double minx = x.min();
     
     // Create dummy variables for this variable
     int categ = minx - 1;  // Start one below the minimum
@@ -346,11 +344,8 @@ Rcpp::NumericVector compute_sigma(const Rcpp::NumericVector& joint_exps,
 }
 
 ////** functions to use inside of function estfun_GEE
-Rcpp::List create_combs(int nvar, const Rcpp::NumericMatrix& sigma_mat) {
-  if (sigma_mat.nrow() != nvar || sigma_mat.ncol() != nvar) {
-    stop("sigma_mat must be a square matrix of size nvar x nvar");
-  }
-  
+Rcpp::List create_combs(int nvar, const arma::mat& sigma_mat) {
+
   int n_combs = nvar * (nvar - 1) / 2;
   
   // Create vectors for each row
@@ -528,16 +523,16 @@ Rcpp::NumericVector apply_get_mus(const Rcpp::NumericVector& th,
   return result;
 }
 
-Rcpp::NumericMatrix create_upper_weight_matrix(const Rcpp::NumericVector& th,
-                                   const Rcpp::IntegerVector& lv,
-                                   int nvar,
-                                   const Rcpp::NumericMatrix& sigma_hat) {
+arma::mat create_upper_weight_matrix(const Rcpp::NumericVector& th,
+                                     const Rcpp::IntegerVector& lv,
+                                     int nvar,
+                                     const arma::mat& sigma_hat) {
   
   // Convert inputs
   int n_th = th.size();
   
   // Initialize matrix
-  Rcpp::NumericMatrix weight_mat(n_th, n_th);
+  arma::mat weight_mat(n_th, n_th, fill::zeros);
   
   // Pre-compute selcols
   std::vector<std::vector<int>> selcols = getCols(lv, nvar);
@@ -628,18 +623,19 @@ Rcpp::NumericMatrix create_upper_weight_matrix(const Rcpp::NumericVector& th,
   return weight_mat;
 }
 
-Rcpp::NumericMatrix compute_vech_by_row(const Rcpp::NumericMatrix& mat) {
-  int nrow = mat.nrow();
-  int p = mat.ncol();
+arma::mat compute_vech_by_row(const arma::mat& mat) {
+  int nrow = mat.n_rows;
+  int p = mat.n_cols;
   int n_pairs = p * (p - 1) / 2;
   
-  Rcpp::NumericMatrix output(nrow, n_pairs);  
+  arma::mat output(nrow, n_pairs, fill::zeros);  
   
   for (int i = 0; i < nrow; i++) {
     int idx = 0;
+    rowvec row_i = mat.row(i);
     for (int j = 0; j < p; j++) {
       for (int k = j + 1; k < p; k++) {
-        output(i, idx) = mat(i, j) * mat(i, k);
+        output(i, idx) = row_i(j) * row_i(k);
         idx++;
       }
     }
@@ -716,13 +712,10 @@ Rcpp::List x2GLIST_withtheta(Rcpp::NumericVector x,
 
 
 
-Rcpp::NumericMatrix compute_sigma_hat(const Rcpp::NumericMatrix& lambda,
-                                      const Rcpp::NumericMatrix& psi,
-                                      const Rcpp::NumericMatrix& theta) {
-  arma::mat lambda_arma = Rcpp::as<arma::mat>(lambda);
-  arma::mat psi_arma = Rcpp::as<arma::mat>(psi);	
-  arma::mat theta_arma = Rcpp::as<arma::mat>(theta);
-  return wrap(lambda_arma * psi_arma * lambda_arma.t() + theta_arma);  
+arma::mat compute_sigma_hat(const arma::mat& lambda,
+                            const arma::mat& psi,
+                            const arma::mat& theta) {
+  return lambda * psi * lambda.t() + theta;  
 }
 
 Rcpp::NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model_context){
@@ -733,17 +726,20 @@ Rcpp::NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model
   Rcpp::List GLIST_template = model_context["GLIST.template"];
   Rcpp::LogicalVector isSymmetric = model_context["isSymmetric"];
   
-  
   Rcpp::List GLIST = x2GLIST_withtheta(params,m_free_idx,x_free_idx,
                                        GLIST_template,isSymmetric);
   
-  
   //simga_hat
-  Rcpp::NumericMatrix lambda = GLIST["lambda"];	
-  Rcpp::NumericMatrix psi = GLIST["psi"];
-  Rcpp::NumericMatrix theta = GLIST["theta"];
+  Rcpp::NumericMatrix lambda_r = GLIST["lambda"];	
+  Rcpp::NumericMatrix psi_r = GLIST["psi"];
+  Rcpp::NumericMatrix theta_r = GLIST["theta"];
   
-  Rcpp::NumericMatrix sigma_hat = compute_sigma_hat(lambda,psi,theta);
+  // Convert to Armadillo for computation
+  arma::mat lambda = as<arma::mat>(lambda_r);
+  arma::mat psi = as<arma::mat>(psi_r);
+  arma::mat theta = as<arma::mat>(theta_r);
+  
+  arma::mat sigma_hat = compute_sigma_hat(lambda, psi, theta);
   
   //th.pr
   Rcpp::NumericVector tau = GLIST["tau"];
@@ -753,18 +749,18 @@ Rcpp::NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model
   Rcpp::IntegerVector lv = model_context["lv"];
   int nvar = model_context["nvar"];
   Rcpp::List catvals = model_context["catvals"];
-  Rcpp::NumericVector mus = apply_get_mus(tau, lv, nvar,  catvals);
+  Rcpp::NumericVector mus = apply_get_mus(tau, lv, nvar, catvals);
   
   //sigma
-  Rcpp::List combs = create_combs(nvar,sigma_hat);
-  Rcpp::NumericVector joint_exps = apply_get_joint_exp(combs,tau,lv,nvar,catvals);
-  Rcpp::NumericVector sigma = compute_sigma(joint_exps,mus);
+  Rcpp::List combs = create_combs(nvar, sigma_hat);
+  Rcpp::NumericVector joint_exps = apply_get_joint_exp(combs, tau, lv, nvar, catvals);
+  Rcpp::NumericVector sigma = compute_sigma(joint_exps, mus);
   
   //concat
-  return(concat_two(th_pr,sigma));
+  return(concat_two(th_pr, sigma));
 }
 
-Rcpp::NumericMatrix compute_jacobian_fast(
+arma::mat compute_jacobian_fast(
     Rcpp::NumericVector params, 
     Rcpp::List model_context,
     double eps = 1e-4) {
@@ -773,35 +769,32 @@ Rcpp::NumericMatrix compute_jacobian_fast(
   Rcpp::NumericVector f_base = compute_moments(params, model_context);
   int n_outputs = f_base.size();
   
-  Rcpp::NumericMatrix J(n_outputs, n_params);
+  arma::mat J(n_outputs, n_params, fill::zeros);
   
   // Pre-allocate working vectors (ONCE)
-  Rcpp::NumericVector params_plus = clone(params);
-  Rcpp::NumericVector params_minus = clone(params);
+  Rcpp::NumericVector params_work = clone(params);
   Rcpp::NumericVector f_plus(n_outputs);
   Rcpp::NumericVector f_minus(n_outputs);
   
   for (int j = 0; j < n_params; j++) {
-    double original_val = params[j];
+    double original_val = params_work[j];
     double h = eps * std::max(1.0, std::abs(original_val));
     
-    // Reuse vectors instead of reallocating
-    params_plus = clone(params);
-    params_minus = clone(params);
+    // Forward difference
+    params_work[j] = original_val + h;
+    f_plus = compute_moments(params_work, model_context);
     
-    params_plus[j] = original_val + h;
-    params_minus[j] = original_val - h;
+    // Backward difference
+    params_work[j] = original_val - h;
+    f_minus = compute_moments(params_work, model_context);
     
-    f_plus = compute_moments(params_plus, model_context);
-    f_minus = compute_moments(params_minus, model_context);
-    
+    // Compute central difference
     for (int i = 0; i < n_outputs; i++) {
       J(i, j) = (f_plus[i] - f_minus[i]) / (2.0 * h);
     }
     
-    // Restore (not strictly needed since we clone each iteration)
-    params_plus[j] = original_val;
-    params_minus[j] = original_val;
+    // Restore original value
+    params_work[j] = original_val;
   }
   
   return J;
@@ -820,80 +813,75 @@ Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
   Rcpp::List GLIST_template = model_context["GLIST.template"];
   Rcpp::LogicalVector isSymmetric = model_context["isSymmetric"];
   
-  Rcpp::List GLIST = x2GLIST_withtheta(params,m_free_idx,x_free_idx,
-                                       GLIST_template,isSymmetric);
+  Rcpp::List GLIST = x2GLIST_withtheta(params, m_free_idx, x_free_idx,
+                                       GLIST_template, isSymmetric);
   
   //data
-  Rcpp::NumericMatrix X = model_context["data"];
-  Rcpp::NumericMatrix Xd = model_context["data_dummies"];
+  arma::mat X = as<arma::mat>(model_context["data"]);
+  arma::mat Xd = as<arma::mat>(model_context["data_dummies"]);
   
   //simga_hat
-  Rcpp::NumericMatrix lambda = GLIST["lambda"];	
-  Rcpp::NumericMatrix psi = GLIST["psi"];
-  Rcpp::NumericMatrix theta = GLIST["theta"];
+  arma::mat lambda = as<arma::mat>(GLIST["lambda"]);
+  arma::mat psi = as<arma::mat>(GLIST["psi"]);
+  arma::mat theta = as<arma::mat>(GLIST["theta"]);
   
-  Rcpp::NumericMatrix sigma_hat = compute_sigma_hat(lambda,psi,theta);
+  arma::mat sigma_hat = compute_sigma_hat(lambda, psi, theta);
   
   //th.pr
   Rcpp::NumericVector tau = GLIST["tau"];
-  Rcpp::NumericVector th_pr = pbv_rcpp_pnorm(tau*-1);
+  Rcpp::NumericVector th_pr = pbv_rcpp_pnorm(tau * -1);
   
   //e1
-  Rcpp::NumericMatrix e1 = minus_mat(Xd,th_pr);
+  arma::mat e1 = minus_mat(Xd, th_pr);
   
   //mus
   Rcpp::IntegerVector lv = model_context["lv"];
   int nvar = model_context["nvar"];
   Rcpp::List catvals = model_context["catvals"];
-  Rcpp::NumericVector mus = apply_get_mus(tau, lv, nvar,  catvals);
+  Rcpp::NumericVector mus = apply_get_mus(tau, lv, nvar, catvals);
   
   //sigma
-  Rcpp::List combs = create_combs(nvar,sigma_hat);
-  Rcpp::NumericVector joint_exps = apply_get_joint_exp(combs,tau,lv,nvar,catvals);
-  Rcpp::NumericVector sigma = compute_sigma(joint_exps,mus);
+  Rcpp::List combs = create_combs(nvar, sigma_hat);
+  Rcpp::NumericVector joint_exps = apply_get_joint_exp(combs, tau, lv, nvar, catvals);
+  Rcpp::NumericVector sigma = compute_sigma(joint_exps, mus);
   
   //s_vech
-  Rcpp::NumericMatrix y_minus_mu = minus_mat(X, mus); 
-  Rcpp::NumericMatrix s_vech = compute_vech_by_row(y_minus_mu);
+  arma::mat y_minus_mu = minus_mat(X, mus); 
+  arma::mat s_vech = compute_vech_by_row(y_minus_mu);
   
   //e2
-  Rcpp::NumericMatrix e2 = minus_mat(s_vech,sigma); 
+  arma::mat e2 = minus_mat(s_vech, sigma); 
   
-  //e
-  Rcpp::NumericMatrix e = Rcpp::cbind(e1,e2);
+  // Combine e1 and e2 horizontally
+  arma::mat e = arma::join_horiz(e1, e2);
   
   //weight matrix
   //compute upper left matrix
-  Rcpp::NumericMatrix mat1 = create_upper_weight_matrix(tau, lv, nvar, sigma_hat);
-  //convert matrices from before
-  arma::vec sigma_arma = as<arma::vec>(sigma);
-  arma::mat s_vech_arma = as<arma::mat>(s_vech);
-  arma::mat mat1_arma = as<arma::mat>(mat1);
+  arma::mat mat1 = create_upper_weight_matrix(tau, lv, nvar, sigma_hat);
+  
   //compute diagonal for lower right matrix
-  arma::mat s_vech_squared = arma::square(s_vech_arma);
-  arma::rowvec col_means = arma::mean(s_vech_squared, 0);
-  arma::vec sigma_squared = arma::square(sigma_arma);
-  arma::rowvec sigma_squared_row = sigma_squared.t();
-  arma::rowvec diag2 = col_means - sigma_squared_row;
-  arma::mat mat2 = arma::diagmat(diag2);
-  arma::mat W = block_diag_two(mat1_arma, mat2);
-  arma::mat W_inv = arma::inv(W);
+  arma::mat s_vech_squared = arma::square(s_vech);
+  rowvec col_means = mean(s_vech_squared, 0);
+  vec sigma_arma = as<vec>(sigma);
+  vec sigma_squared = square(sigma_arma);
+  rowvec sigma_squared_row = sigma_squared.t();
+  rowvec diag2 = col_means - sigma_squared_row;
+  arma::mat mat2 = diagmat(diag2);
   
-  //Delta
-  Rcpp::NumericMatrix Delta = compute_jacobian_fast(params, model_context);
+  arma::mat W = block_diag_two(mat1, mat2);
+  arma::mat W_inv = inv(W);
   
-  //Scores
-  arma::mat Delta_arma = as<arma::mat>(Delta);
-  arma::mat e_arma = as<arma::mat>(e);
-  arma::mat Scores = (Delta_arma.t() * W_inv * e_arma.t()).t();
+  //Delta - now returns arma::mat directly
+  arma::mat Delta = compute_jacobian_fast(params, model_context);
   
-  //return list
+  //Scores - all Armadillo now, no conversions needed
+  arma::mat Scores = (Delta.t() * W_inv * e.t()).t();
+  
+  //return list (convert back to R types only at the very end)
   return Rcpp::List::create(
-    Named("Scores") = Scores,           
-    Named("W_inv") = W_inv,    
-    Named("Delta") = Delta,
-    Named("e") = e
+    Named("Scores") = wrap(Scores),           
+    Named("W_inv") = wrap(W_inv),    
+    Named("Delta") = wrap(Delta),
+    Named("e") = wrap(e)
   );
-  
-  
 }
