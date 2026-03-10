@@ -1,7 +1,5 @@
 
 Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
-
-
 estfun.GEE <- function(object){
  
    
@@ -61,3 +59,38 @@ estfun.GEE <- function(object){
 }
 
 
+
+
+
+################################################################################
+########################## Test with simulated data###########################
+################################################################################
+
+setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
+
+### unidimensional model
+#source("application/univ_simu.R") #simulate data (univariate model)
+#fits_random <- datagen(schwellen = 6, ID=1000, times=1, items=5) # categories
+#real_params = c(fits_random$betas$beta1[-1],as.vector(fits_random$kappas$kappa1),fits_random$vars$var1)
+#Data = fits_random[["data"]][["data1"]]
+#Data = Data-1
+#model = fits_random[["model"]][[1]]
+
+
+### multidimensional model
+source("application/multi_simu.R") #simulate data (multivariate model)
+model_lav = '
+  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
+  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
+  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
+model = model_lav
+fits_random <- datagen(model=model_lav, schwellen = 6, ID=1000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
+Data = fits_random[["data"]][["data1"]]
+
+
+################################################################################
+############################### Estimation #####################################
+################################################################################
+fit1 <- lavaan::sem(model, data = Data, estimator = "WLS",ordered = T)
+scores_gee = estfun.GEE(fit1)
+system.time(estfun.GEE(fit1))

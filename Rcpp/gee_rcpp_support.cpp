@@ -26,10 +26,7 @@ double pbv_rcpp_pnorm0( double z)
     //--- OUTPUT
     return y;
 }
-///********************************************************************
 
-///********************************************************************
-///** pbv_rcpp_pnorm
 Rcpp::NumericVector pbv_rcpp_pnorm( Rcpp::NumericVector x)
 {
     int N = x.size();
@@ -40,11 +37,7 @@ Rcpp::NumericVector pbv_rcpp_pnorm( Rcpp::NumericVector x)
     //--- OUTPUT
     return y;
 }
-///********************************************************************
 
-
-
-///********************************************************************
 ///** Drezner & Wesolowksy, 1990, JCSC
 ///** pbv_rcpp_pbvnorm0
 double pbv_rcpp_pbvnorm0( double h1, double hk, double r)
@@ -114,12 +107,7 @@ double pbv_rcpp_pbvnorm0( double h1, double hk, double r)
     //--- OUTPUT
     return bv;
 }
-///********************************************************************
 
-
-
-
-///********************************************************************
 ///** pbv_rcpp_pbvnorm
 Rcpp::NumericVector pbv_rcpp_pbvnorm( Rcpp::NumericVector x, Rcpp::NumericVector y,
         Rcpp::NumericVector rho)
@@ -882,6 +870,215 @@ Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
     Named("Scores") = wrap(Scores),           
     Named("W_inv") = wrap(W_inv),    
     Named("Delta") = wrap(Delta),
-    Named("e") = wrap(e)
+    Named("e") = wrap(e),
+    Named("sigma_hat") = wrap(sigma_hat)
   );
+}
+
+////** estimate parameters function!
+// Helper function to extract correlations from covariance matrix
+arma::vec extract_correlations(const arma::mat& Sigma) {
+  int p = Sigma.n_cols;
+  int n_cors = p * (p - 1) / 2;
+  arma::vec correlations(n_cors);
+  
+  int idx = 0;
+  for (int j = 0; j < p; j++) {
+    double sd_j = sqrt(Sigma(j, j));
+    for (int k = j + 1; k < p; k++) {
+      double sd_k = sqrt(Sigma(k, k));
+      correlations(idx++) = std::abs(Sigma(j, k) / (sd_j * sd_k));
+    }
+  }
+  
+  return correlations;
+}
+
+// [[Rcpp::export]]
+Rcpp::List estimate_parameters_gee(
+    Rcpp::NumericVector start_params,
+    Rcpp::List model_context,
+    int max_iter = 1000,
+    double tol = 1e-8,
+    double initial_step = 0.6,
+    int max_step_halving = 200,
+    bool verbose = false) {
+  
+  // Get dimensions
+  int ntot = model_context["ntot"];
+  
+  // Initialize parameters
+  arma::vec old_x = as<arma::vec>(start_params);
+  int n_params = old_x.n_elem;
+  
+  // Storage for convergence monitoring
+  arma::vec diff_vec(n_params);
+  double max_diff = 0.0;
+  int iter = 0;
+  bool converged = false;
+  bool step_halving_failed = false;
+  
+  
+  // We'll store the final matrices here
+  arma::mat Delta, W_inv, e, Scores, D, lambda, psi, theta, Sigma_star;
+  
+  // Main iteration loop
+  for (iter = 0; iter < max_iter; iter++) {
+    
+    if (verbose) {
+      Rcout << "iter = " << (iter + 1) << std::endl;
+      //old_x.print("current parameters:");
+      //Rcout << std::endl; 
+    }
+    
+    // Compute scores and related matrices
+    Rcpp::List sc_list = compute_scores(wrap(old_x), model_context);
+    
+    // Extract components
+    Scores = as<arma::mat>(sc_list["Scores"]);
+    Delta = as<arma::mat>(sc_list["Delta"]);
+    W_inv = as<arma::mat>(sc_list["W_inv"]);
+    e = as<arma::mat>(sc_list["e"]);
+    Sigma_star = as<arma::mat>(sc_list["sigma_hat"]);
+    
+    // Compute sum of scores across observations
+    rowvec sum_Scores = sum(Scores, 0);  // Sum across rows (observations)
+    
+    // Compute D = ntot * (Delta' * W_inv * Delta)
+    D = ntot * (Delta.t() * W_inv * Delta);
+    
+    
+    // Solve for parameter update
+    arma::vec update = solve(D, sum_Scores.t());  // D \ sum_Scores
+    
+    // Step halving loop
+    double step = initial_step;
+    int nstep = 0;
+    bool step_accepted = false;
+    arma::vec new_x(n_params);
+    
+    for (nstep = 0; nstep < max_step_halving; nstep++) {
+      if (nstep > 0 && verbose) {
+        Rcout << "step halving: stepsize = " << step / 2 << std::endl;
+      }
+      
+      step = step / 2;
+      new_x = old_x + step * update;
+      
+      // Check constraints (correlations < 0.99)
+      // Extract off-diagonal correlations
+      arma::vec correlations = extract_correlations(Sigma_star);
+      
+      // Check if all correlations are < 0.99
+      if (all(correlations < 0.99)) {
+        step_accepted = true;
+        break;
+      }
+    }
+    
+    // Check if step halving failed
+    if (!step_accepted) {
+      if (verbose) {
+        Rcout << "step halving failed; bailing out..." << std::endl;
+      }
+      step_halving_failed = true;
+      break;
+    }
+    
+    // Check for convergence
+    diff_vec = abs(new_x - old_x);
+    max_diff = max(diff_vec);
+    
+    if (verbose) {
+      Rcout << "max diff = " << max_diff << std::endl;
+    }
+    
+    if (max_diff < tol) {
+      converged = true;
+      if (verbose) {
+        Rcout << std::endl;
+        Rcout << "CONVERGED!" << std::endl;
+        //Rcout << "final estimates:" << std::endl;
+        //new_x.print();
+      }
+      break;
+    }
+    
+    // Update for next iteration
+    old_x = new_x;
+  }
+  
+  // Compute standard errors if requested
+  arma::vec se(n_params, fill::zeros);
+  arma::mat var_cov(n_params, n_params, fill::zeros);
+  
+  //////////
+  //Rcout << "D =" << D << std::endl;
+  if (converged) {
+    
+    // Compute D_inv
+    arma::mat D_inv = inv(D);
+    
+    // Compute Meat = Delta' * W_inv * (e' * e) * W_inv * Delta
+    // Note: e is n_obs x n_outputs, so e' * e gives the cross-product
+    arma::mat meat = Delta.t() * W_inv * e.t() * e * W_inv * Delta;
+    
+    // Sandwich variance estimator: var_cov = D_inv * meat * D_inv
+    var_cov = D_inv * meat * D_inv;
+    
+    // Extract standard errors
+    se = sqrt(var_cov.diag());
+    
+  }
+  
+  
+  // Prepare return list
+  Rcpp::List est = Rcpp::List::create(
+    Named("estimates") = wrap(old_x),
+    Named("starting_values") = wrap(start_params)
+  );
+  Rcpp::List fit_process = Rcpp::List::create(
+    Named("iterations") = iter + 1,
+    Named("converged") = converged,
+    Named("max_diff") = max_diff,
+    Named("step_halving_failed") = step_halving_failed
+  );
+  Rcpp::List matrices = Rcpp::List::create(
+    Named("Scores") = wrap(Scores),
+    Named("Delta") = wrap(Delta),
+    Named("W_inv") = wrap(W_inv),
+    Named("lambda") = wrap(lambda),
+    Named("psi") = wrap(psi),
+    Named("theta") = wrap(theta),
+    Named("Sigma_star") = wrap(Sigma_star)
+  );
+  
+
+  
+  // Add standard errors and variance-covariance matrix if computed
+  if (converged) {
+    est.push_back(wrap(se), "se");
+    matrices.push_back(wrap(var_cov), "var_cov");
+    
+    // Compute z-values and p-values (Wald tests)
+    arma::vec z_values = old_x / se;
+    arma::vec p_values(z_values.n_elem);
+    
+    for (uword i = 0; i < z_values.n_elem; i++) {
+      // Two-sided p-value: 2 * (1 - pnorm(|z|))
+      double z_abs = std::abs(z_values[i]);
+      p_values[i] = 2.0 * (1.0 - R::pnorm(z_abs, 0.0, 1.0, 1, 0));
+    }
+    
+    est.push_back(wrap(z_values), "z_value");
+    est.push_back(wrap(p_values), "p_value");
+  }
+  
+  Rcpp::List result = Rcpp::List::create(
+    Named("estimates") = est,
+    Named("fitting_process") = fit_process,
+    Named("matrices") = matrices
+  );
+  
+  return result;
 }

@@ -1,52 +1,63 @@
-# construct block diagonal matrix from a list of matrices
-# ... can contain multiple arguments, which will be coerced to a list
-#     or it can be a single list (of matrices
-lav_matrix_bdiag <- function(...) {
-  if (nargs() == 0L) {
-    return(matrix(0, 0, 0))
-  }
-  dots <- list(...)
+for(iter in seq_len(max_iter)) {
+  
+  # verbose
+  cat("iter = ", iter, "\n")
+  print(old.x)
+  cat("\n")
+  
 
-  # create list of matrices
-  if (is.list(dots[[1]])) {
-    mlist <- dots[[1]]
-  } else {
-    mlist <- dots
-  }
-  if (length(mlist) == 1L) {
-    return(mlist[[1]])
-  }
+  
+  #params !!
+  params <- old.x
+  
 
-  # more than 1 matrix
-  nmat <- length(mlist)
-  nrows <- sapply(mlist, NROW)
-  crows <- cumsum(nrows)
-  ncols <- sapply(mlist, NCOL)
-  ccols <- cumsum(ncols)
-  trows <- sum(nrows)
-  tcols <- sum(ncols)
-  x <- numeric(trows * tcols)
-
-  for (m in seq_len(nmat)) {
-    if (m > 1L) {
-      rcoffset <- trows * ccols[m - 1] + crows[m - 1]
-    } else {
-      rcoffset <- 0L
+  
+  # Scores
+  sc_list = compute_scores(params, model.context)
+  SCORES <- sc_list[["Scores"]]
+  Delta = sc_list[["Delta"]]
+  W.inv = sc_list[["W_inv"]]
+  e = sc_list[["e"]]
+  
+  #use scores...
+  sum.SCORES <- colSums(SCORES)
+  
+  DBiD <- ntot * (t(Delta) %*% W.inv %*% Delta)
+  
+  # update parameters
+  step <- 0.6
+  for(nstep in 1:200L) {
+    if(nstep > 1L) {
+      cat("\n")
+      cat("step halving: stepsize = ", step / 2, "\n")
     }
-    m.idx <- (rep((0:(ncols[m] - 1L)) * trows, each = nrows[m]) +
-      rep(1:nrows[m], ncols[m]) + rcoffset)
-    x[m.idx] <- mlist[[m]]
+    step <- step / 2
+    new.x <- old.x + step * drop( solve(DBiD) %*% sum.SCORES )
+    # check
+    tmp.model <- lav_model_set_parameters(lavmodel = fit0@Model, x = new.x)
+    Sigma.star <- lavaan:::computeSigmaHat(lavmodel = tmp.model)[[1]]
+    if(all(abs(lav_matrix_vech(Sigma.star, diagonal = FALSE)) < 0.99)) {
+      # good, proceed
+      break
+    }
   }
-
-  attr(x, "dim") <- c(trows, tcols)
-  x
+  if(nstep == 200L) {
+    cat("step halving failed; bailing out...\n")
+    break
+  }
+  
+  # check for convergence
+  diff <- abs(new.x - old.x)
+  max.diff <- max(diff)
+  if(max.diff < 1e-08) {
+    cat("\n")
+    cat("CONVERGED!\n")
+    cat("final estimates:\n")
+    print(new.x)
+    break
+  } else {
+    cat("max diff = ", max.diff, "\n")
+  }
+  
+  old.x <- new.x
 }
-
-diag2 = colMeans(s_vech^2) - sigma^2
-mat2 = matrix(diag(c(diag2)),ncol=length(diag2) )
-
-W = lav_matrix_bdiag(mat1,mat2)
-W.inv = solve(W)
-  
-  
-  
