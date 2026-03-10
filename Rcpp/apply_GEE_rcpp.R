@@ -69,7 +69,7 @@ fit_GEE <- function(model, data){
 setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
 
 ### unidimensional model
-#source("application/univ_simu.R") #simulate data (univariate model)
+#source("data_simulation/univ_simu.R") #simulate data (univariate model)
 #fits_random <- datagen(schwellen = 6, ID=1000, times=1, items=5) # categories
 #real_params = c(fits_random$betas$beta1[-1],as.vector(fits_random$kappas$kappa1),fits_random$vars$var1)
 #Data = fits_random[["data"]][["data1"]]
@@ -78,7 +78,7 @@ setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
 
 
 ### multidimensional model
-source("application/multi_simu.R") #simulate data (multivariate model)
+source("data_simulation/multi_simu.R") #simulate data (multivariate model)
 model_lav = '
   Eta1 =~ simuvar1 + simuvar2 + simuvar3 
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
