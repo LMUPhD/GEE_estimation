@@ -40,7 +40,7 @@ fit_GEE <- function(model, data){
   gc()
   start_time <- Sys.time()
   start.x <- coef(fit0)
-  results = estimate_parameters_gee(start.x,model.context, verbose = F)
+  results = estimate_parameters_gee(start.x,model.context, verbose = F) #!!!!!!!!!!!!!!!!!!
   end_time <- Sys.time()
   est_time = end_time - start_time
   
@@ -84,7 +84,7 @@ model_lav = '
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
 model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 6, ID=1000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
+fits_random <- datagen(model=model_lav, schwellen = 6, ID=90, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
 Data = fits_random[["data"]][["data1"]]
 
 
