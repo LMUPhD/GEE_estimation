@@ -41,7 +41,7 @@ estfun.GEE <- function(object){
   ################################# GEE ##########################################
   ################################################################################
   
-  #polychoric corr
+  #sigma_hat
   sigma_hat = object@Fit@Sigma.hat[[1]] 
 
   th = object@Fit@TH[[1]]

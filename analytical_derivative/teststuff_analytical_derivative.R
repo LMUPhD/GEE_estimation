@@ -1,34 +1,78 @@
-setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
-source("application/multi_simu.R") #simulate data (multivariate model)
-source("support.R")
+setwd("C:\\Users\\classe\\Desktop\\Diss\\GEE_estimation")
 
+###########   unidimensional model
+source("data_simulation/univ_simu.R") #simulate data (univariate model)
+fits_random <-datagen(schwellen = 4, ID=2000, times=1, items=9)
+#model = fits_random[["model"]][["model1"]]
+model = 'Eta1 =~ 1*simuvar1 + 1*simuvar2 + 1*simuvar3 + 1*simuvar4 + 1*simuvar5 + 1*simuvar6 + 1*simuvar7 + 1*simuvar8 + 1*simuvar9'
+
+###########   multidimensional model
+
+source("data_simulation/multi_simu.R") #simulate data (multivariate model)
 model_lav = '
   Eta1 =~ simuvar1 + simuvar2 + simuvar3 
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
+
+#model_lav = '
+#  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
+#  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
+#  Eta3 =~ simuvar7 + simuvar8 + simuvar9
+#  simuvar1|0*t1
+#  simuvar4|0*t1
+#  simuvar7|0*t1
+#  Eta1 ~ 1
+#  Eta2 ~ 1
+#  Eta3 ~ 1'
 model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 6, ID=2000, times=1, items=3,latvar=3) 
+fits_random <- datagen(model=model_lav, schwellen = 4, ID=2000, times=1, items=3,latvar=3) 
+
+
+###########   PIEG model
+source("data_simulation/pieg_simu.R")
+
+model_pieg = '
+  Eta1 =~ 1*simuvar1 + 1*simuvar2 + 1*simuvar3 + 1*simuvar4 + 1*simuvar5
+  Eta2 =~ 1*simuvar6 + 1*simuvar7 + 1*simuvar8 + 1*simuvar9 +1*simuvar10 
+  Eta3 =~ 1*simuvar11 + 1*simuvar12 + 1*simuvar13 + 1*simuvar14 + 1*simuvar15
+  Beta2 =~ 1*simuvar2 + 1*simuvar7 + 1*simuvar12
+  Beta3 =~ 1*simuvar3 + 1*simuvar8 + 1*simuvar13
+  Beta4 =~ 1*simuvar4 + 1*simuvar9 + 1*simuvar14
+  Beta5 =~ 1*simuvar5 + 1*simuvar10 + 1*simuvar15'
+model = model_pieg
+fits_random <- datagen(model_pieg, schwellen = 5, ID=2000, times=1, items=5, timepoints = 3)
+
+
+## what if taus are fixed?? --> include free_param_idx in tau-functions!!
+##what if intercepts of latent variables are estimated?? include alpha-matrix!!
+
+################################################################################
 Data = fits_random[["data"]][["data1"]]
-
-object = lavaan::sem(model, data = Data, estimator = "WLS",ordered = T, std.lv=F)
-
-
-###### jacobian
+object = lavaan::sem(model, data = Data, estimator = "WLS",ordered = T, std.lv=T)
+################################################################################
+#################### compute derivatives iteratively ###########################
+################################################################################
+source("R/support.R")
 params = coef(object)
 
 lavmodel       <- object@Model
 lavsamplestats <- object@SampleStats
 lavdata        <- object@Data
-
+npar <- lav_object_inspect_npar(object)
 nvar <- ncol(lavsamplestats@cov[[1]])
+
+
 lv = lavdata@ov[["nlev"]]
 X <- lavdata@X[[1]]
 
 catvals = lapply(1:nvar, function(x)  as.numeric(names(table(X[,x]))) )
-GLIST <- lav_model_x2GLIST(lavmodel = lavmodel, x=params, type="free")
-sigma_hat <- computeSigmaHat(lavmodel = lavmodel, GLIST = GLIST)[[1]]
-th = as.vector(GLIST[["tau"]])
+
+lambda = lavmodel@GLIST[["lambda"]]
+Psi = lavmodel@GLIST[["psi"]]
+th = as.vector(lavmodel@GLIST[["tau"]])
 th.pr = pnorm(th*-1)
+sigma_hat = object@Fit@Sigma.hat[[1]]
+
 mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
 combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) )           
 
@@ -54,7 +98,7 @@ print(end.time-start.time)
 
 
 ################################################################################
-#########################  compute derivatives  ################################
+####################  compute derivatives analytically  ########################
 ################################################################################
 
 
@@ -107,9 +151,9 @@ d_sigma_d_sigma_hat = diag(d_joint_exp_d_sigma_hat_vec)
 ################################################################################
 ###### d_sigma_hat_d_lambda
 #must be computed element-wise
-lambda = GLIST[["lambda"]]
-Psi = GLIST[["psi"]]
+
 free_lambda_idx = lavmodel@m.free.idx[[1]]
+free_lambda_par = lavmodel@x.free.idx[[1]]
 
 d_vech_sigma_hat_d_lambda <- function(lambda, Psi, free_indices) {
   p <- nrow(lambda)
@@ -121,12 +165,10 @@ d_vech_sigma_hat_d_lambda <- function(lambda, Psi, free_indices) {
   
   # Initialize Jacobian
   J <- matrix(0, nrow = n_sigma, ncol = n_free)
+  if(n_free == 0){return(J)}
   
   # Get off-diagonal indices
   offdiag_idx <- which(lower.tri(matrix(0, p, p), diag = FALSE), arr.ind = TRUE)
-  
-  # Pre-compute some quantities for efficiency
-  lambda_Psi <- lambda %*% Psi  # p x m matrix
   
   for (param_idx in 1:n_free) {
     vec_idx <- free_indices[param_idx]
@@ -163,17 +205,20 @@ d_sigma_hat_d_lambda = d_vech_sigma_hat_d_lambda(lambda, Psi, free_lambda_idx)
 ###
 d_sigma_d_lambda = d_sigma_d_sigma_hat  %*% d_sigma_hat_d_lambda 
 compare_d_sigma_d_lambda = Delta[(length(th)+1):nrow(Delta),lavmodel@x.free.idx[[1]]]
-#YES!!!!!!!!!!!!!
 
 
 
 ################################################################################
 ##### d_sigma_hat_d_psi
 free_Psi_idx = cbind(lavmodel@m.free.idx[[3]],lavmodel@x.free.idx[[3]])
-free_Psi_idx <- free_Psi_idx[!duplicated(free_Psi_idx[,2]),]
-free_Psi_idx_par <- free_Psi_idx[order(free_Psi_idx[,2]), 2]
-free_Psi_idx <- free_Psi_idx[order(free_Psi_idx[,2]), 1]
-
+if(nrow(free_Psi_idx) > 1){
+  free_Psi_idx <- free_Psi_idx[!duplicated(free_Psi_idx[,2]),]
+  free_Psi_par <- free_Psi_idx[order(free_Psi_idx[,2]), 2]
+  free_Psi_idx <- free_Psi_idx[order(free_Psi_idx[,2]), 1]
+} else {
+  free_Psi_par <- free_Psi_idx[, 2]
+  free_Psi_idx <- free_Psi_idx[, 1] 
+}
 
 d_vech_sigma_hat_d_Psi <- function(lambda, free_Psi_idx) {
   p <- nrow(lambda)
@@ -209,6 +254,7 @@ d_vech_sigma_hat_d_Psi <- function(lambda, free_Psi_idx) {
   
   # Initialize Jacobian
   J <- matrix(0, nrow = n_sigma, ncol = n_free)
+  if(n_free == 0){return(J)}
   
   # Get off-diagonal indices for sigma_hat (j > s, lower triangle)
   offdiag_idx <- which(lower.tri(matrix(0, p, p), diag = FALSE), arr.ind = TRUE)
@@ -253,15 +299,16 @@ d_vech_sigma_hat_d_Psi <- function(lambda, free_Psi_idx) {
 
 d_sigma_hat_d_Psi = d_vech_sigma_hat_d_Psi(lambda, free_Psi_idx)
 d_sigma_d_Psi = d_sigma_d_sigma_hat  %*% d_sigma_hat_d_Psi
-compare_d_sigma_d_Psi = Delta[(length(th)+1):nrow(Delta),free_Psi_idx_par]
-#YES!!!!!!!!!!!!!
+compare_d_sigma_d_Psi = as.matrix(Delta[(length(th)+1):nrow(Delta),
+                                        free_Psi_par])
 
 
 
 
 ################################################################################
 ##### d_joint_exp_d_tau
-
+free_tau_idx = lavmodel@m.free.idx[[6]]
+free_tau_par = lavmodel@x.free.idx[[6]]
 
 d_vech_joint_exp_d_tau <- function(th, lv, catvals, nvar, sigma_hat) {
   # Get all item pairs
@@ -361,7 +408,7 @@ d_vech_joint_exp_d_tau <- function(th, lv, catvals, nvar, sigma_hat) {
   
   return(J)
 }
-d_joint_exp_d_tau <- d_vech_joint_exp_d_tau(th, lv, catvals, nvar, sigma_hat)
+#d_joint_exp_d_tau <- d_vech_joint_exp_d_tau(th, lv, catvals, nvar, sigma_hat)
 
 
 ##### d_mu_d_tau
@@ -388,17 +435,6 @@ d_mu_d_tau_all <- function(th, lv, nvar) {
   
   return(J)
 }
-
-d_mu_d_tau_single <- function(j, a, th, lv) {
-  selcols <- getCols(lv, length(lv))
-  th_idx <- selcols[j, 1] + a - 1
-  tau_a <- th[th_idx]
-  
-  # For ALL thresholds: d(mu_j)/d(tau_ja) = -phi(tau_ja)
-  return(-dnorm(tau_a))
-}
-
-
 
 # Fully vectorized version
 d_sigma_d_tau_vec <- function(th, lv, catvals, nvar, sigma_hat, mu) {
@@ -440,6 +476,24 @@ compare_d_sigma_d_tau = Delta[(length(th)+1):nrow(Delta),
                               (length(free_lambda_idx)+1):
                                 (length(free_lambda_idx)+length(th))]
 
+
+
+################################################################################
+##### Delta zusammenbauen
+nth = length(th.pr)
+nsigma <- (nvar**2 - nvar)/2
+nsat = nth + nsigma
+
+Delta = matrix(0, nrow = nsat, ncol = npar)
+
+#par_idx = c(free_lambda_par,free_tau_par,free_Psi_par)
+#sat_idx = c(1:nth,(nth+1):nsigma)
+
+
+  
+  
+  
+  
 
 
 

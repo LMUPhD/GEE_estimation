@@ -75,8 +75,8 @@ for(iter in seq_len(max_iter)) {
   #moments <- lavaan::fitted(object)
   X <- lavdata@X[[1]]
 
-  #polychoric corr
-  polychors = object@Fit@Sigma.hat[[1]] 
+  #sigma_hat
+  sigma_hat = object@Fit@Sigma.hat[[1]] 
   
   th = object@Fit@TH[[1]]
   th.pr = pnorm( th*-1)                                       #add the diagonal of the model implied matrix!                   
@@ -95,7 +95,7 @@ for(iter in seq_len(max_iter)) {
   mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
   y_minus_mu = t( apply(X, 1L, function(x) x - mus ) ) 
   
-  combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(polychors,diagonal=FALSE) ) 
+  combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) ) 
   joint_exps = apply(combs, 2L, function(x) get_joint_exp(x, th, lv, nvar, catvals)  ) #E(y1y2)
   sigma =  joint_exps - t(  lavaan::lav_matrix_vech(tcrossprod(mus) ,diagonal=FALSE) )  #E(y1y2)-mu1mu2
   
