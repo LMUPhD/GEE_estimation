@@ -14,16 +14,6 @@ model_lav = '
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
 
-#model_lav = '
-#  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
-#  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
-#  Eta3 =~ simuvar7 + simuvar8 + simuvar9
-#  simuvar1|0*t1
-#  simuvar4|0*t1
-#  simuvar7|0*t1
-#  Eta1 ~ 1
-#  Eta2 ~ 1
-#  Eta3 ~ 1'
 model = model_lav
 fits_random <- datagen(model=model_lav, schwellen = 4, ID=2000, times=1, items=3,latvar=3) 
 
@@ -91,7 +81,7 @@ compute.moments <- function(params, lavmodel = NULL) {
 
 #9.5sec...
 start.time = Sys.time()
-Delta <- numDeriv::jacobian(func=compute.moments, x = params, lavmodel = lavmodel) 
+Delta_jacobian <- numDeriv::jacobian(func=compute.moments, x = params, lavmodel = lavmodel) 
 end.time = Sys.time()
 print(end.time-start.time)
 
@@ -204,7 +194,7 @@ d_vech_sigma_hat_d_lambda <- function(lambda, Psi, free_indices) {
 d_sigma_hat_d_lambda = d_vech_sigma_hat_d_lambda(lambda, Psi, free_lambda_idx)
 ###
 d_sigma_d_lambda = d_sigma_d_sigma_hat  %*% d_sigma_hat_d_lambda 
-compare_d_sigma_d_lambda = Delta[(length(th)+1):nrow(Delta),lavmodel@x.free.idx[[1]]]
+#compare_d_sigma_d_lambda = Delta[(length(th)+1):nrow(Delta),lavmodel@x.free.idx[[1]]]
 
 
 
@@ -299,8 +289,8 @@ d_vech_sigma_hat_d_Psi <- function(lambda, free_Psi_idx) {
 
 d_sigma_hat_d_Psi = d_vech_sigma_hat_d_Psi(lambda, free_Psi_idx)
 d_sigma_d_Psi = d_sigma_d_sigma_hat  %*% d_sigma_hat_d_Psi
-compare_d_sigma_d_Psi = as.matrix(Delta[(length(th)+1):nrow(Delta),
-                                        free_Psi_par])
+#compare_d_sigma_d_Psi = as.matrix(Delta[(length(th)+1):nrow(Delta),
+#                                        free_Psi_par])
 
 
 
@@ -472,9 +462,9 @@ d_sigma_d_tau_vec <- function(th, lv, catvals, nvar, sigma_hat, mu) {
 }
 
 d_sigma_d_tau <- d_sigma_d_tau_vec(th, lv, catvals, nvar, sigma_hat, mus)
-compare_d_sigma_d_tau = Delta[(length(th)+1):nrow(Delta),
-                              (length(free_lambda_idx)+1):
-                                (length(free_lambda_idx)+length(th))]
+#compare_d_sigma_d_tau = Delta[(length(th)+1):nrow(Delta),
+#                              (length(free_lambda_idx)+1):
+#                                (length(free_lambda_idx)+length(th))]
 
 
 
@@ -484,22 +474,46 @@ nth = length(th.pr)
 nsigma <- (nvar**2 - nvar)/2
 nsat = nth + nsigma
 
-Delta = matrix(0, nrow = nsat, ncol = npar)
+#tau derivatives
+d_tau_d_lambda = matrix(0, nrow = nth, ncol = length(free_lambda_par))
+d_tau_d_Psi = matrix(0, nrow = nth, ncol = length(free_Psi_par))
+d_tau_d_tau = matrix(0, nrow = nth, ncol = length(free_tau_par))                 
+diag(d_tau_d_tau) =  -dnorm(th)                                         #CAREFUL! This does not work if threshold parameters are fixed!
 
-#par_idx = c(free_lambda_par,free_tau_par,free_Psi_par)
-#sat_idx = c(1:nth,(nth+1):nsigma)
-
-
+#build Delta
+Delta = rbind(
+cbind(d_tau_d_lambda,d_tau_d_tau,d_tau_d_Psi),
+cbind(d_sigma_d_lambda,d_sigma_d_tau,d_sigma_d_Psi)
+)
   
-  
-  
-  
+
+#check
+Deltadiff = abs(Delta - Delta_jacobian)
+all(Deltadiff < 1.0e-6)
+#Deltadiff[which(Deltadiff > 1.0e-6)]
 
 
 
 
 
 
+
+
+
+
+
+
+
+
+
+
+################################################################################
+############################### Sandbox ########################################
+################################################################################
+
+
+d_sigma_hat_d_theta <- computeDelta(lavmodel = lavmodel)[[1]] 
+#this is just equal to d_sigma_hat_d_theta
 
 
 ################ Numederiv for d_joint_exp_d_tau
@@ -513,10 +527,8 @@ compute.moments <- function(th, lavmodel = NULL) {
 numderiv_d_sigma_d_tau <- numDeriv::jacobian(func=compute.moments, x = th, lavmodel = lavmodel) 
 
 
+################ manual computation
 
-###############################################################################
-############################### Manuell ########################################
-################################################################################
 
 #### derivative for dichotomous case
 ##### d_sigma_12_d_tau_11

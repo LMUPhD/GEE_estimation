@@ -132,8 +132,7 @@ for(iter in seq_len(max_iter)) {
   #Delta
   params <- lav_object_inspect_coef(object,type = "free", add.labels = F)
   Delta <- numDeriv::jacobian(func=compute.moments, x = params, lavmodel = lavmodel) #takes a long time!
-  #Delta <- computeDelta(lavmodel = lavmodel)[[1]] #also works for WLS but is not correct according to papers
-  
+
   
   # Scores
   SCORES <- t( t(Delta) %*% W.inv %*% t(e)  ) 
