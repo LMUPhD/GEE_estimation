@@ -175,8 +175,8 @@ d_vech_joint_exp_d_tau <- function(th, lv, catvals, nvar, sigma_hat) {
   selcols <- getCols(lv, nvar)
   
   # Convert to correlation
-  corr_matrix <- cov2cor(sigma_hat)
-  
+  corr_matrix <- sigma_hat 
+
   # Initialize Jacobian
   J <- matrix(0, nrow = n_pairs, ncol = n_th)
   
@@ -372,85 +372,4 @@ computeDelta_GEE <- function(th, lv, catvals, nvar, sigma_hat, mus, lavmodel){
 
 
 
-
-################################################################################
-################################## Test ########################################
-################################################################################
-
-setwd("C:\\Users\\classe\\Desktop\\Diss\\GEE_estimation")
-
-###########   PIEG model
-source("data_simulation/pieg_simu.R")
-
-model_pieg = '
-  Eta1 =~ 1*simuvar1 + 1*simuvar2 + 1*simuvar3 + 1*simuvar4 + 1*simuvar5
-  Eta2 =~ 1*simuvar6 + 1*simuvar7 + 1*simuvar8 + 1*simuvar9 +1*simuvar10 
-  Eta3 =~ 1*simuvar11 + 1*simuvar12 + 1*simuvar13 + 1*simuvar14 + 1*simuvar15
-  Beta2 =~ 1*simuvar2 + 1*simuvar7 + 1*simuvar12
-  Beta3 =~ 1*simuvar3 + 1*simuvar8 + 1*simuvar13
-  Beta4 =~ 1*simuvar4 + 1*simuvar9 + 1*simuvar14
-  Beta5 =~ 1*simuvar5 + 1*simuvar10 + 1*simuvar15'
-model = model_pieg
-fits_random <- datagen(model_pieg, schwellen = 5, ID=2000, times=1, items=5, timepoints = 3)
-
-##################
-
-
-Data = fits_random[["data"]][["data1"]]
-object = lavaan::sem(model, data = Data, estimator = "WLS",ordered = T, std.lv=T)
-source("R/support.R")
-params = coef(object)
-
-lavmodel       <- object@Model
-lavsamplestats <- object@SampleStats
-lavdata        <- object@Data
-npar <- lav_object_inspect_npar(object)
-nvar <- ncol(lavsamplestats@cov[[1]])
-
-
-lv = lavdata@ov[["nlev"]]
-X <- lavdata@X[[1]]
-
-catvals = lapply(1:nvar, function(x)  as.numeric(names(table(X[,x]))) )
-
-lambda = lavmodel@GLIST[["lambda"]]
-Psi = lavmodel@GLIST[["psi"]]
-th = as.vector(lavmodel@GLIST[["tau"]])
-th.pr = pnorm(th*-1)
-sigma_hat = object@Fit@Sigma.hat[[1]]
-
-mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
-combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) )           
-
-
-compute.moments <- function(params, lavmodel = NULL) {
-  GLIST <- lav_model_x2GLIST(lavmodel = lavmodel, x=params, type="free")
-  sigma_hat <- computeSigmaHat(lavmodel = lavmodel, GLIST = GLIST)[[1]]
-  th = as.vector(GLIST[["tau"]])
-  th.pr = pnorm(th*-1)
-  mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
-  combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) )           
-  joint_exps = apply(combs, 2L, function(x) get_joint_exp(x, th, lv, nvar, catvals)  ) #E(y1y2) 
-  sigma =  joint_exps - t(  lavaan::lav_matrix_vech(tcrossprod(mus) ,diagonal=FALSE) )  #E(y1y2)-mu1mu2
-  return(c(th.pr,sigma))
-}
-
-#9.5sec...
-start.time = Sys.time()
-Delta_jacobian <- numDeriv::jacobian(func=compute.moments, x = params, lavmodel = lavmodel) 
-end.time = Sys.time()
-print(end.time-start.time)
-
-
-################################## compare to analytical version
-start.time = Sys.time()
-Delta = computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel)
-end.time = Sys.time()
-print(end.time-start.time)
-
-
-#check
-Deltadiff = abs(Delta - Delta_jacobian)
-all(Deltadiff < 1.0e-6)
-#Deltadiff[which(Deltadiff > 1.0e-6)]
 

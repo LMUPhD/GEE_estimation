@@ -4,19 +4,6 @@ source("support.R")
 
 estfun.GEE <- function(object){
  
-  compute.moments <- function(params, lavmodel = NULL) {
-    GLIST <- lav_model_x2GLIST(lavmodel = lavmodel, x=params, type="free")
-    Sigma.hat <- computeSigmaHat(lavmodel = lavmodel, GLIST = GLIST)
-    sigma_hat = Sigma.hat[[1]]
-    th = as.vector(GLIST[["tau"]])
-    th.pr = pnorm(th*-1)
-    mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
-    combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(sigma_hat,diagonal=FALSE) )           
-    joint_exps = apply(combs, 2L, function(x) get_joint_exp(x, th, lv, nvar, catvals)  ) #E(y1y2) 
-    sigma =  joint_exps - t(  lavaan::lav_matrix_vech(tcrossprod(mus) ,diagonal=FALSE) )  #E(y1y2)-mu1mu2
-    return(c(th.pr,sigma))
-  }
-   
   # shortcuts
   lavdata        <- object@Data
   lavmodel       <- object@Model
@@ -98,7 +85,7 @@ estfun.GEE <- function(object){
   
   #Delta
   params <- lav_object_inspect_coef(object,type = "free", add.labels = F)
-  Delta <- numDeriv::jacobian(func=compute.moments, x = params, lavmodel = lavmodel)
+  Delta <- computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel)
 
   
   ### combine matrices

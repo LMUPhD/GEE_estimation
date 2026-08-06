@@ -78,13 +78,13 @@ setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
 
 
 ### multidimensional model
-source("data_simulation/multi_simu.R") #simulate data (multivariate model)
+source("data_simulation/fitting/multi_simu.R") #simulate data (multivariate model)
 model_lav = '
   Eta1 =~ simuvar1 + simuvar2 + simuvar3 
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
 model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 6, ID=90, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
+fits_random <- datagen(model=model_lav, schwellen = 6, ID=3000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
 Data = fits_random[["data"]][["data1"]]
 
 
@@ -100,6 +100,9 @@ Data = fits_random[["data"]][["data1"]]
 
 #compare results
 fit_gee = fit_GEE(model = model, data = Data)
+system.time(fit_GEE(model = model, data = Data))
 params_gee = round(fit_gee$estimates$estimates,3)
-fit1 = lavaan::sem(model, data = Data, estimator = "WLS",ordered = T)
+
+fit1 = lavaan::sem(model, data = Data, estimator = "WLSMV",ordered = T)
+system.time(lavaan::sem(model, data = Data, estimator = "WLSMV",ordered = T))
 params_wls = coef(fit1)

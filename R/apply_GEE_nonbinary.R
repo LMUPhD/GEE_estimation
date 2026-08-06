@@ -1,18 +1,13 @@
-setwd("C:\\Users\\classe\\Desktop\\Diss\\Paper3\\estfun_WLS")
-#source("application/univ_simu.R") #simulate data (univariate model)
-source("application/multi_simu.R") #simulate data (multivariate model)
+#source("data_simulation/convergence/univ_conv.R") #simulate data (univariate model)
+source("data_simulation/convergence/multi_conv.R") #simulate data (multivariate model)
 
 
 ################################################################################
 ########################## GEE estimation non-binary ###########################
 ################################################################################
 
-model_lav = '
-  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
-  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
-  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
-model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 4, ID=2000, times=1, items=3,latvar=3) 
+
+fits_random <- datagen(schwellen = 4, ID=2000, times=1, items=3,latvar=3) 
 Data = fits_random[["data"]][["data1"]]
 
 
@@ -20,29 +15,24 @@ Data = fits_random[["data"]][["data1"]]
 #fits_random <- datagen(schwellen = 4, ID=1000, times=1, items=5) # categories
 #real_params = c(fits_random$betas$beta1[-1],as.vector(fits_random$kappas$kappa1),fits_random$vars$var1)
 #Data = fits_random[["data"]][["data1"]]
-##Data = Data-1
-#model = fits_random[["model"]][[1]]
+
 
 
 
 ################################################################ My Code
-fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "WLS",ordered = T)
+
+#write your own function to get starting values etc!
+model = '
+  Eta1 =~ simuvar1 + simuvar2 + simuvar3 
+  Eta2 =~ simuvar4 + simuvar5 + simuvar6 
+  Eta3 =~ simuvar7 + simuvar8 + simuvar9'
+
+fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "WLS",ordered = T) #ULS so that it computes starting values...
 coef(fit0)
 start.x <- coef(fit0)
 
-compute.moments <- function(params, lavmodel = NULL) {
-  GLIST <- lav_model_x2GLIST(lavmodel = lavmodel, x=params, type="free")
-  Sigma.hat <- computeSigmaHat(lavmodel = lavmodel, GLIST = GLIST)
-  polychors = Sigma.hat[[1]]
-  th = as.vector(GLIST[["tau"]])
-  th.pr = pnorm(th*-1)
-  mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
-  combs = rbind(  combn(1:nvar,2), lavaan::lav_matrix_vech(polychors,diagonal=FALSE) )           
-  joint_exps = apply(combs, 2L, function(x) get_joint_exp(x, th, lv, nvar, catvals)  ) #E(y1y2) 
-  sigma =  joint_exps - t(  lavaan::lav_matrix_vech(tcrossprod(mus) ,diagonal=FALSE) )  #E(y1y2)-mu1mu2
-  return(c(th.pr,sigma))
-}
-source("support.R")
+
+source("R/support.R")
 
 # estimate parameters using GEE
 max_iter <- 200L
@@ -115,7 +105,7 @@ for(iter in seq_len(max_iter)) {
   seqnc=c()
   for(l in seq(nvar)){ seqnc = c(seqnc,sapply(head(seq(lv[l]),-1), function(y) paste(l,y )  ))}
   combs_indi = combn(seqnc,2)
-  sigma_indi = apply(combs_indi, 2L, function(x) get_sigmas_indi(x, th, lv, nvar, polychors)  ) 
+  sigma_indi = apply(combs_indi, 2L, function(x) get_sigmas_indi(x, th, lv, nvar, sigma_hat)  ) 
   
   mat1 = matrix(0, ncol=length(th),nrow=length(th))
   mat1[lower.tri(mat1)] = sigma_indi 
@@ -131,9 +121,8 @@ for(iter in seq_len(max_iter)) {
   
   #Delta
   params <- lav_object_inspect_coef(object,type = "free", add.labels = F)
-  Delta <- numDeriv::jacobian(func=compute.moments, x = params, lavmodel = lavmodel) #takes a long time!
+  Delta <- computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel)
 
-  
   # Scores
   SCORES <- t( t(Delta) %*% W.inv %*% t(e)  ) 
   sum.SCORES <- colSums(SCORES)
@@ -191,7 +180,7 @@ for(iter in seq_len(max_iter)) {
 ################################################################################
 
 #### compare GEE scores
-fit.wls <- lavaan::cfa(model_lav, data = Data, ordered = TRUE, estimator = "WLS", std.lv=F )
+fit.wls <- lavaan::cfa(model, data = Data, ordered = TRUE, estimator = "WLS", std.lv=F )
 coef(fit.wls) - new.x 
 
 model_mirt <- mirt::mirt.model('

@@ -78,7 +78,7 @@ setwd("C:/Users/classe/Desktop/Diss/GEE_estimation")
 
 
 ### multidimensional model
-source("data_simulation/multi_simu.R") #simulate data (multivariate model)
+source("data_simulation/fitting/multi_simu.R") #simulate data (multivariate model)
 model_lav = '
   Eta1 =~ simuvar1 + simuvar2 + simuvar3 
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
