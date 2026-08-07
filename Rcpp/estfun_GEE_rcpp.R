@@ -92,5 +92,12 @@ Data = fits_random[["data"]][["data1"]]
 ############################### Estimation #####################################
 ################################################################################
 fit1 <- lavaan::sem(model, data = Data, estimator = "WLS",ordered = T)
-scores_gee = estfun.GEE(fit1)
+scores_gee_cpp = estfun.GEE(fit1)
 system.time(estfun.GEE(fit1))
+
+eponge::erase_functions()
+source("R/estfun_GEE.R")
+scores_gee_r = estfun.GEE(fit1)
+system.time(estfun.GEE(fit1))
+
+diag(cor(scores_gee_cpp,scores_gee_r)) #perfect correlation

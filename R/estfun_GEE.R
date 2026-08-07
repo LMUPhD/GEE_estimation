@@ -1,5 +1,5 @@
 
-source("support.R")
+source("R/support.R")
 
 
 estfun.GEE <- function(object){
@@ -66,13 +66,26 @@ estfun.GEE <- function(object){
   ###weigthing matrix
   
   #get sigma_indi
-  seqnc=c()
-  for(l in seq(nvar)){ seqnc = c(seqnc,sapply(head(seq(lv[l]),-1), function(y) paste(l,y )  ))}
-  combs_indi = combn(seqnc,2)
-  sigma_indi = apply(combs_indi, 2L, function(x) get_sigmas_indi(x, th, lv, nvar, sigma_hat)  ) 
+  seqnc <- list()
+  for(l in seq(nvar)) {seqnc[[l]] <- cbind(rep(l, lv[l] - 1), 1:(lv[l] - 1))}
+  seqnc <- do.call(rbind, seqnc)
+  combs_indi <- matrix(NA, nrow = choose(nrow(seqnc), 2), ncol = 4)
+  k <- 1
+  for(i in 1:(nrow(seqnc) - 1)) {
+    for(j in (i + 1):nrow(seqnc)) {
+      combs_indi[k, ] <- c(seqnc[i, 1], seqnc[i, 2], seqnc[j, 1], seqnc[j, 2])
+      k <- k + 1
+    }
+  }
   
-  mat1 = matrix(0, ncol=length(th),nrow=length(th))
-  mat1[lower.tri(mat1)] = sigma_indi 
+  sigma_indi <- apply(combs_indi, 1, function(x) {
+    get_sigmas_indi(item1 = x[1], item2 = x[3], 
+                    cat1 = x[2], cat2 = x[4],
+                    th, lv, nvar, sigma_hat)
+  })
+  
+  mat1 <- matrix(0, ncol = length(th), nrow = length(th))
+  mat1[lower.tri(mat1)] <- sigma_indi
   mat1[upper.tri(mat1)] <- t(mat1)[upper.tri(t(mat1))] # 
   diag(mat1) = th.pr*(1-th.pr)        #mus for indicators in diagonal                                           
 
@@ -84,8 +97,8 @@ estfun.GEE <- function(object){
 
   
   #Delta
-  params <- lav_object_inspect_coef(object,type = "free", add.labels = F)
-  Delta <- computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel)
+  GLIST <- lavmodel@GLIST
+  Delta <- computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel, GLIST)
 
   
   ### combine matrices

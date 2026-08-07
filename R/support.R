@@ -87,28 +87,30 @@ get_joint_exp <- function(c, th, lv, nvar, catvals){
 }
 
 
-get_sigmas_indi <- function(c, th, lv, nvar, sigma_hat){
-  cl1 = as.numeric(substr(c, 1, 1))
-  cl2 = as.numeric(substr(c, 3, 3))
+
+get_sigmas_indi <- function(item1, item2, cat1, cat2, th, lv, nvar, sigma_hat){
+  # Get the correlation between the two items from sigma_hat
+  rho <- sigma_hat[item1, item2]
   
-  if(length(unique(cl1))==1){
-    p = 1
-  } else {
-    p = sigma_hat[cl1[1],cl1[2]]
-  }
+  # Get column indices for each item's thresholds
+  selcols <- getCols(lv, nvar)
+  wth1_start <- selcols[item1, 1]
+  wth1_end <- selcols[item1, 2]
+  wth2_start <- selcols[item2, 1]
+  wth2_end <- selcols[item2, 2]
   
-  selcols = getCols(lv,nvar)
-  wth1=selcols[cl1[1],1]:selcols[cl1[1],2]
-  wth2=selcols[cl1[2],1]:selcols[cl1[2],2]
-  th_vars = rbind(th[wth1],th[wth2])
+  # Extract thresholds as vectors
+  th1 <- th[wth1_start:wth1_end]
+  th2 <- th[wth2_start:wth2_end]
   
-  p_katkat = pbv::pbvnorm(x = th_vars[1,cl2[1]]*-1, y =th_vars[2,cl2[2]]*-1, rho = p) #P(y_jk,y_sh)
-  sigma_indi = p_katkat - pnorm(th_vars[1,cl2[1]]*-1)*pnorm(th_vars[2,cl2[2]]*-1) #P(y_jk,y_sh) - mu_jk*mu_sh
+  # Calculate bivariate probability P(y_jk, y_sh)
+  p_katkat <- pbv::pbvnorm(x = -th1[cat1], y = -th2[cat2], rho = rho)
   
+  # Calculate sigma_indi = P(y_jk, y_sh) - mu_jk * mu_sh
+  sigma_indi <- p_katkat - pnorm(-th1[cat1]) * pnorm(-th2[cat2])
   
   return(sigma_indi)
 }
-
 
 doDummySingleVar <- function(X,lv,ntot,num){
   Xd = matrix(NA,nrow = ntot, ncol =  lv[num]-1 ) 
@@ -451,12 +453,12 @@ d_sigma_d_tau_vec <- function(th, lv, catvals, nvar, sigma_hat, mu) {
 
 
 
-computeDelta_GEE <- function(th, lv, catvals, nvar, sigma_hat, mus, lavmodel){
+computeDelta_GEE <- function(th, lv, catvals, nvar, sigma_hat, mus, lavmodel, GLIST){
   
   #matrices
-  lambda = lavmodel@GLIST[["lambda"]]
-  Psi = lavmodel@GLIST[["psi"]]
-  th = as.vector(lavmodel@GLIST[["tau"]])
+  lambda = GLIST[["lambda"]]
+  Psi = GLIST[["psi"]]
+  th = as.vector(GLIST[["tau"]])
   
   #parameter indices
   free_tau_idx = lavmodel@m.free.idx[[6]]

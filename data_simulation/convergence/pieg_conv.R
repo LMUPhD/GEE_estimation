@@ -40,7 +40,7 @@ datagen <- function(model,times=4,ID=250,korr="random",schwellen=6,items=3,timep
     perz_kappa <- matrix(NA,ncol = l, nrow = n*m)#Perzentile, um die kappa-Parameter zu bestimmen
     for(i in 1:(n*m)){perz_kappa[i,] <- round(schwellen_probs(l) + randparams(num.min=0.01,num.max=0.05, l) ,2)}
     
-
+    
     
     #Variablen erstellen
     
@@ -109,38 +109,27 @@ datagen <- function(model,times=4,ID=250,korr="random",schwellen=6,items=3,timep
     output <- sapply(1:(n*m),function(y){paste0("simuvar",y)})
     table <- as.data.frame(table)
     colnames(table) <-  c(output) 
-
+    
     
     print(paste("Iteration ",g)) #wieviele Iterationen braucht es?
     g=g+1
     
     
-    ## Model schätzen
-    fit_ord <- tryCatch({lavaan::cfa(model = model, data=table, ordered = output, estimator="WLS", do.fit=T, std.lv=F, control=list(iter.max=500))},warning = function(w){return(NA)},error = function(e){return(NA)})
-    
     ##Ergebnisse Zusammenfügen!
-    if( suppressWarnings(!is.na(fit_ord))  ){
-      
-      
-      if(fitMeasures(fit_ord)["rmsea"] < rmsea_cutoff  ){ 
-        
-        saved_pvalues[[h]] <- fitMeasures(fit_ord)["pvalue"]; names(saved_pvalues)[[h]] <- paste0("pvalue",h)
-        saved_rmseas[[h]] <- fitMeasures(fit_ord)["rmsea"]; names(saved_rmseas)[[h]] <- paste0("rmsea",h)
-        saved_vars[[h]] <- colVars(data_mtx); names(saved_vars)[[h]] <- paste0("var",h)
-        saved_kappas[[h]] <- kappa; names(saved_kappas)[[h]] <- paste0("kappa",h)
-        saved_covs[[h]] <- cov(data_mtx); names(saved_covs)[[h]] <- paste0("cov",h)
-        saved_cors[[h]] <- cor(data_mtx); names(saved_covs)[[h]] <- paste0("cov",h)
-        saved_latvars[[h]] <- data_mtx
-        saved_data[[h]] <- table; names(saved_data)[[h]] <- paste0("data",h)
-        
-        h=h+1 
-        
-      } else {next}
-    } else {next}
+    
+    saved_vars[[h]] <- colVars(data_mtx); names(saved_vars)[[h]] <- paste0("var",h)
+    saved_kappas[[h]] <- kappa; names(saved_kappas)[[h]] <- paste0("kappa",h)
+    saved_covs[[h]] <- cov(data_mtx); names(saved_covs)[[h]] <- paste0("cov",h)
+    saved_cors[[h]] <- cor(data_mtx); names(saved_covs)[[h]] <- paste0("cov",h)
+    saved_latvars[[h]] <- data_mtx
+    saved_data[[h]] <- table; names(saved_data)[[h]] <- paste0("data",h)
+    
+    h=h+1 
+    
   } 
   
-  fits <- list(saved_pvalues,saved_rmseas,saved_vars,saved_kappas,saved_covs,saved_cors,saved_latvars,saved_data)
-  names(fits) <- c("pvalues","rmseas","vars","kappas","covs","cors","latvars","data")
+  fits <- list(saved_vars,saved_kappas,saved_covs,saved_cors,saved_latvars,saved_data)
+  names(fits) <- c("vars","kappas","covs","cors","latvars","data")
   return(fits)
 }
 

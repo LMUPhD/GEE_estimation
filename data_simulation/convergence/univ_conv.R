@@ -32,7 +32,7 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
   library(lavaan)
   library(resample)
   
-  for(i in c("saved_pvalues","saved_rmseas","saved_kappas","saved_betas","saved_data","saved_vars","saved_latvars","saved_means","saved_model")){assign(i,list())}
+  for(i in c("saved_kappas","saved_betas","saved_data","saved_vars","saved_latvars","saved_means","saved_model")){assign(i,list())}
   
   #unterschiedliche modes:
   if(mode == "thresholds" | mode == "betas" | mode == "none"){
@@ -55,7 +55,7 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
   ################# Algorithmus
   #####################################################################################
   h=1;g=1
-  while(h<(times+1) & g<11){ 
+  while(h<(times+1) ){ 
     
     #Alle Parameter unterschiedlich
     if(mode == "all"){
@@ -70,13 +70,13 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
       for(i in 1:(m)){perz_kappa[i,] <- round(schwellen_probs(l) + randparams(num.min=0.01,num.max=0.05, l) ,2)}
     }
     
-
     
-
+    
+    
     #Variable erstellen
     Psi <- rnorm(ID,0,sqrt(var)) + rnorm(ID*nlatvar,mean=0,sd=sqrt(runif(1,min = .3, max = .9))) #psi erstmal mittelwert 0 + Fehlervarianz
     
-
+    
     ###### Categorical Variables
     
     ## Kappa Matrix erstellen
@@ -103,7 +103,7 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
       }
     }
     
-
+    
     
     
     
@@ -130,7 +130,7 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
     
     #### Tabelle erzeugen & Deskriptive Statistik
     table_ord <- matrix(ncol = m,nrow = ID)
-
+    
     for (i in 1:m){
       table_ord[,i] <- Y_ord[,i]
     }
@@ -148,32 +148,23 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
     g=g+1
     
     
-    ## Model schätzen
-    fit_ord <- tryCatch({lavaan::cfa(model = model, data=table_ord, ordered = output, estimator="WLS", do.fit=T, std.lv=F, control=list(iter.max=1000))},warning = function(w){NA},error = function(e){NA})
-
-    
     ##Ergebnisse Zusammenfügen!
-    if( suppressWarnings(!is.na(fit_ord))  ){
-      
-      if((fitMeasures(fit_ord)["rmsea"] < rmsea_cutoff)){ 
-        
-        saved_pvalues[[h]] <- fitMeasures(fit_ord)["pvalue"]; names(saved_pvalues)[[h]] <- paste0("pvalue",h)
-        saved_rmseas[[h]] <- fitMeasures(fit_ord)["rmsea"]; names(saved_rmseas)[[h]] <- paste0("rmsea",h)
-        saved_vars[[h]] <- var; names(saved_vars)[[h]] <- paste0("var",h)
-        saved_kappas[[h]] <- kappa; names(saved_kappas)[[h]] <- paste0("kappa",h)
-        saved_betas[[h]] <- beta; names(saved_betas)[[h]] <- paste0("beta",h)
-        saved_latvars[[h]] <- Psi; names(saved_latvars)[[h]] <- paste0("true_var",h)
-        saved_data[[h]] <- table_ord; names(saved_data)[[h]] <- paste0("data",h)
-        saved_model[[h]] <- model; names(saved_model)[[h]] <- paste0("model",h)
-        
-        h=h+1 
-        
-      } else {next}
-    } else {next}
-  } 
+    
+    
+    saved_vars[[h]] <- var; names(saved_vars)[[h]] <- paste0("var",h)
+    saved_kappas[[h]] <- kappa; names(saved_kappas)[[h]] <- paste0("kappa",h)
+    saved_betas[[h]] <- beta; names(saved_betas)[[h]] <- paste0("beta",h)
+    saved_latvars[[h]] <- Psi; names(saved_latvars)[[h]] <- paste0("true_var",h)
+    saved_data[[h]] <- table_ord; names(saved_data)[[h]] <- paste0("data",h)
+    saved_model[[h]] <- model; names(saved_model)[[h]] <- paste0("model",h)
+    
+    h=h+1 
+    
+  }
   
-  fits <- list(saved_pvalues,saved_rmseas,saved_vars,saved_kappas,saved_betas,saved_latvars,saved_data,saved_model) 
-  names(fits) <- c("pvalues","rmseas","vars","kappas","betas","latvars","data","model")
+  
+  fits <- list(saved_vars,saved_kappas,saved_betas,saved_latvars,saved_data,saved_model) 
+  names(fits) <- c("vars","kappas","betas","latvars","data","model")
   return(fits)
 }
 

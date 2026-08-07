@@ -27,61 +27,54 @@ model = '
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
 
-fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "WLS",ordered = T) #ULS so that it computes starting values...
-coef(fit0)
-start.x <- coef(fit0)
-
+fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS",ordered = T) #ULS so that it computes starting values...
+idx <- which(fit0@ParTable$free > 0L)
+est <- fit0@Fit@est
+start.x <- est[idx]
 
 source("R/support.R")
 
 # estimate parameters using GEE
 max_iter <- 200L
+
+#starting values 
 old.x <- start.x
 
+# shortcuts
+lavdata        <- fit0@Data
+lavmodel       <- fit0@Model
+lavsamplestats <- fit0@SampleStats
+
+ntab <- unlist(lavdata@norig)
+ntot <- sum(ntab)
+npar <- lav_object_inspect_npar(fit0)
+nvar <- ncol(lavsamplestats@cov[[1]])
+
+#data
+X <- lavdata@X[[1]]
+lv = lavdata@ov[["nlev"]]
+Xd = do.call(cbind, lapply(1:nvar, function(i) doDummySingleVar(X,lv,ntot,i)  ))
+catvals = lapply(1:nvar, function(x)  as.numeric(names(table(X[,x]))) )
+
+##for the monte carlo simulation, starting values and model context only have to be computed once! --> convergence simulation should easily be possible
 for(iter in seq_len(max_iter)) {
   
   # verbose
   cat("iter = ", iter, "\n")
-  print(old.x)
-  cat("\n")
-  
-  # insert parameters in model matrices
-  object <- sem(model, data = Data, do.fit = FALSE, start = old.x, estimator = "WLS",ordered = T)
-  
-  
-  # shortcuts
-  lavdata        <- object@Data
-  lavmodel       <- object@Model
-  lavsamplestats <- object@SampleStats
-  lavoptions     <- object@Options
-  
-  
-  ntab <- unlist(lavdata@norig)
-  ntot <- sum(ntab)
-  npar <- lav_object_inspect_npar(object)
-  nvar <- ncol(lavsamplestats@cov[[1]])
-  
-  
-  #moments <- lavaan::fitted(object)
-  X <- lavdata@X[[1]]
 
+  GLIST = lav_model_x2glist(lavmodel, old.x)
+  
   #sigma_hat
-  sigma_hat = object@Fit@Sigma.hat[[1]] 
-  
-  th = object@Fit@TH[[1]]
-  th.pr = pnorm( th*-1)                                       #add the diagonal of the model implied matrix!                   
-  
-  #dummies
-  lv = lavdata@ov[["nlev"]]
-  Xd = do.call(cbind, lapply(1:nvar, function(i) doDummySingleVar(X,lv,ntot,i)  )) 
+  sigma_hat = lavaan:::computeSigmaHat(lavmodel, GLIST)[[1]]
+
+  th = GLIST[["tau"]]
+  th.pr = pnorm( th*-1)                                                        
   
   
   ###e1
   e1 = t( apply(Xd, 1L, function(x) x-th.pr) )                     
   
-  
   ###e2 
-  catvals = lapply(1:nvar, function(x)  as.numeric(names(table(X[,x]))) )
   mus = unlist(lapply(1:nvar, function(x) get_mus(x, th, lv, nvar, catvals)   ))
   y_minus_mu = t( apply(X, 1L, function(x) x - mus ) ) 
   
@@ -91,24 +84,33 @@ for(iter in seq_len(max_iter)) {
   
   s_vech = t(apply(y_minus_mu, 1L, function(i){    lavaan::lav_matrix_vech(tcrossprod(i) ,diagonal=FALSE) })) #s=c( (y1-mu1)(y2-mu2)....
   
-  
   e2 = t( apply(s_vech, 1L, function(x) x - sigma ) ) 
-  
-  
   
   ###e
   e = cbind(e1,e2)
   
   ###weigthing matrix
-  
   #get sigma_indi
-  seqnc=c()
-  for(l in seq(nvar)){ seqnc = c(seqnc,sapply(head(seq(lv[l]),-1), function(y) paste(l,y )  ))}
-  combs_indi = combn(seqnc,2)
-  sigma_indi = apply(combs_indi, 2L, function(x) get_sigmas_indi(x, th, lv, nvar, sigma_hat)  ) 
+  seqnc <- list()
+  for(l in seq(nvar)) {seqnc[[l]] <- cbind(rep(l, lv[l] - 1), 1:(lv[l] - 1))}
+  seqnc <- do.call(rbind, seqnc)
+  combs_indi <- matrix(NA, nrow = choose(nrow(seqnc), 2), ncol = 4)
+  k <- 1
+  for(i in 1:(nrow(seqnc) - 1)) {
+    for(j in (i + 1):nrow(seqnc)) {
+      combs_indi[k, ] <- c(seqnc[i, 1], seqnc[i, 2], seqnc[j, 1], seqnc[j, 2])
+      k <- k + 1
+    }
+  }
   
-  mat1 = matrix(0, ncol=length(th),nrow=length(th))
-  mat1[lower.tri(mat1)] = sigma_indi 
+  sigma_indi <- apply(combs_indi, 1, function(x) {
+    get_sigmas_indi(item1 = x[1], item2 = x[3], 
+                    cat1 = x[2], cat2 = x[4],
+                    th, lv, nvar, sigma_hat)
+  })
+  
+  mat1 <- matrix(0, ncol = length(th), nrow = length(th))
+  mat1[lower.tri(mat1)] <- sigma_indi
   mat1[upper.tri(mat1)] <- t(mat1)[upper.tri(t(mat1))] # 
   diag(mat1) = th.pr*(1-th.pr)        #mus for indicators in diagonal                                           
   
@@ -120,8 +122,7 @@ for(iter in seq_len(max_iter)) {
   
   
   #Delta
-  params <- lav_object_inspect_coef(object,type = "free", add.labels = F)
-  Delta <- computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel)
+  Delta <- computeDelta_GEE(th, lv, catvals, nvar, sigma_hat, mus, lavmodel, GLIST)    #!!!!!!!!!!!!!!!!!!!!!
 
   # Scores
   SCORES <- t( t(Delta) %*% W.inv %*% t(e)  ) 
@@ -168,8 +169,7 @@ for(iter in seq_len(max_iter)) {
 }
 
 
-
-
+names(new.x) = names(coef(fit0))
 
 
 

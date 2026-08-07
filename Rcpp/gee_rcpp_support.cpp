@@ -796,51 +796,6 @@ Rcpp::NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model
   return(concat_two(th_pr, sigma));
 }
 
-arma::mat compute_jacobian_fast(
-    Rcpp::NumericVector params, 
-    Rcpp::List model_context,
-    double eps = 1e-4) {
-  
-  int n_params = params.size();
-  Rcpp::NumericVector f_base = compute_moments(params, model_context);
-  int n_outputs = f_base.size();
-  
-  arma::mat J(n_outputs, n_params, fill::zeros);
-  
-  // Pre-allocate working vectors (ONCE)
-  Rcpp::NumericVector params_work = clone(params);
-  Rcpp::NumericVector f_plus(n_outputs);
-  Rcpp::NumericVector f_minus(n_outputs);
-  
-  for (int j = 0; j < n_params; j++) {
-    double original_val = params_work[j];
-    double h = eps * std::max(1.0, std::abs(original_val));
-    
-    // Forward difference
-    params_work[j] = original_val + h;
-    f_plus = compute_moments(params_work, model_context);
-    
-    // Backward difference
-    params_work[j] = original_val - h;
-    f_minus = compute_moments(params_work, model_context);
-    
-    // Compute central difference
-    for (int i = 0; i < n_outputs; i++) {
-      J(i, j) = (f_plus[i] - f_minus[i]) / (2.0 * h);
-    }
-    
-    // Restore original value
-    params_work[j] = original_val;
-  }
-  
-  return J;
-}
-
-
-
-
-
-
 
 
 
@@ -1515,7 +1470,6 @@ Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
   arma::mat W_inv = inv(W);
   
   //Delta - now returns arma::mat directly
-  //arma::mat Delta = compute_jacobian_fast(params, model_context);
   arma::mat Delta = computeDelta_GEE(tau, lv, catvals, nvar, sigma_hat, mus, lambda, psi, combs, model_context);
 
   
@@ -1665,7 +1619,7 @@ Rcpp::List estimate_parameters_gee(
     old_x = new_x;
   }
   
-  // Compute standard errors if requested
+  // Compute standard errors
   arma::vec se(n_params, fill::zeros);
   arma::mat var_cov(n_params, n_params, fill::zeros);
   

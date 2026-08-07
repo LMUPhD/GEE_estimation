@@ -1,7 +1,7 @@
 Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
-fit_GEE <- function(model, data){
+fit_GEE <- function(model, Data){
   ###empty model
-  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "WLS",ordered = T)
+  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS",ordered = T) #ULS has less convergence problems...
   
   # shortcuts
   lavdata        <- fit0@Data
@@ -39,8 +39,11 @@ fit_GEE <- function(model, data){
   ### also record estimation time
   gc()
   start_time <- Sys.time()
-  start.x <- coef(fit0)
-  results = estimate_parameters_gee(start.x,model.context, verbose = F) #!!!!!!!!!!!!!!!!!!
+  #start.x <- coef(fit0)
+  idx <- which(fit0@ParTable$free > 0L)
+  est <- fit0@Fit@est
+  start.x <- est[idx]
+  results = estimate_parameters_gee(start.x,model.context, verbose = T) #!!!!!!!!!!!!!!!!!!
   end_time <- Sys.time()
   est_time = end_time - start_time
   
@@ -84,7 +87,7 @@ model_lav = '
   Eta2 =~ simuvar4 + simuvar5 + simuvar6 
   Eta3 =~ simuvar7 + simuvar8 + simuvar9'
 model = model_lav
-fits_random <- datagen(model=model_lav, schwellen = 6, ID=3000, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
+fits_random <- datagen(model=model_lav, schwellen = 6, ID=90, times=1, items=3,latvar=3, rmsea_cutoff = 0.9) 
 Data = fits_random[["data"]][["data1"]]
 
 
@@ -96,13 +99,13 @@ Data = fits_random[["data"]][["data1"]]
 ################################################################################
 
 
-
-
 #compare results
-fit_gee = fit_GEE(model = model, data = Data)
-system.time(fit_GEE(model = model, data = Data))
-params_gee = round(fit_gee$estimates$estimates,3)
+fit_gee = fit_GEE(model = model, Data = Data)
+params_gee = fit_gee$estimates$estimates
+
 
 fit1 = lavaan::sem(model, data = Data, estimator = "WLSMV",ordered = T)
 system.time(lavaan::sem(model, data = Data, estimator = "WLSMV",ordered = T))
 params_wls = coef(fit1)
+
+

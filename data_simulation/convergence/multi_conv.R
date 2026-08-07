@@ -54,7 +54,7 @@ datagen <- function(mode="all",dif_items=9,times=1,ID=250,korr="random",schwelle
   ################# Algorithmus
   #####################################################################################
   h=1;g=1
-  while(h<(times+1) & g<11){ #max. 10 Widerholungen...
+  while(h<(times+1) ){ #max. 10 Widerholungen...
     
     
     #Alle Parameter unterschiedlich
