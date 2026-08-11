@@ -1,4 +1,4 @@
-datagen <- function(model,times=4,ID=250,korr="random",schwellen=6,items=3,timepoints=3,rmsea_cutoff=.05){ 
+datagen <- function(model,times=4,ID=250,korr="random",mode="all",schwellen=6,items=3,timepoints=3,rmsea_cutoff=.05){ 
   
   
   randparams <- function(N,num.min,rnd=2,num.max=0.99) {
@@ -23,7 +23,18 @@ datagen <- function(model,times=4,ID=250,korr="random",schwellen=6,items=3,timep
   library(faux)
   library(resample)
   
-  for(i in c("saved_pvalues","saved_rmseas","saved_kappas","saved_data","saved_covs","saved_cors","saved_vars","saved_latvars")){assign(i,list())}
+  for(i in c("saved_kappas","saved_data","saved_covs","saved_cors","saved_latvars")){assign(i,list())}
+  
+  #unterschiedliche modes:
+  if(mode == "thresholds" | mode == "none"){
+    if(korr=="high"){mulmin=0.8;mulmax=0.9;errvar=.1} else if(korr=="low"){mulmin=0.1;mulmax=0.3;errvar=1} else if(korr=="random"){mulmin=0.1;mulmax=0.9;errvar=runif(1,min = .3, max = .9)}
+    mulpis <- randparams(num.min=mulmin,num.max=mulmax, nlatvar) 
+  }
+  if(mode == "mulpis" | mode == "none"){
+    kappa_shift <- round(rnorm(n = n*m, mean=0, sd = 1),2) #"Erwartungswert"-Shift pro Item
+    perz_kappa <- matrix(NA,ncol = l, nrow = n*m)#Perzentile, um die kappa-Parameter zu bestimmen
+    for(i in 1:(n*m)){perz_kappa[i,] <- round(schwellen_probs(l) + randparams(num.min=0.01,num.max=0.05, l) ,2)}
+  }
   
   #####################################################################################
   ################# Algorithmus
@@ -35,20 +46,21 @@ datagen <- function(model,times=4,ID=250,korr="random",schwellen=6,items=3,timep
     n <- timepoints #Anzahl an Level-1 latente Variablen
     nlatvar = n+(m-1)
     
-    ## Simu 1: Alle Parameter unterschiedlich, keine random data (obviously: keine konfundierung)
-    kappa_shift <- round(rnorm(n = n*m, mean=0, sd = 1),2) #"Erwartungswert"-Shift pro Item
-    perz_kappa <- matrix(NA,ncol = l, nrow = n*m)#Perzentile, um die kappa-Parameter zu bestimmen
-    for(i in 1:(n*m)){perz_kappa[i,] <- round(schwellen_probs(l) + randparams(num.min=0.01,num.max=0.05, l) ,2)}
+    
+    if(mode=="mupis" | mode == "all"){
+      if(korr=="high"){mulmin=0.8;mulmax=0.9;errvar=.1} else if(korr=="low"){mulmin=0.1;mulmax=0.3;errvar=1} else if(korr=="random"){mulmin=0.1;mulmax=0.9;errvar=runif(1,min = .3, max = .9)}
+      mulpis <- randparams(num.min=mulmin,num.max=mulmax, nlatvar) 
+    }
+    if(mode=="thresholds" | mode == "all"){
+      kappa_shift <- round(rnorm(n = n*m, mean=0, sd = 1),2) #"Erwartungswert"-Shift pro Item
+      perz_kappa <- matrix(NA,ncol = l, nrow = n*m)#Perzentile, um die kappa-Parameter zu bestimmen
+      for(i in 1:(n*m)){perz_kappa[i,] <- round(schwellen_probs(l) + randparams(num.min=0.01,num.max=0.05, l) ,2)}
+    }
     
     
     
     #Variablen erstellen
-    
-    #hohe vs. geringe vs. random vs. Korrelation
-    if(korr=="high"){mulmin=0.8;mulmax=0.9;errvar=.1} else if(korr=="low"){mulmin=0.1;mulmax=0.3;errvar=1} else if(korr=="random"){mulmin=0.1;mulmax=0.9;errvar=runif(1,min = .3, max = .9)}
-    
     Psi <- rnorm(ID,0,1)
-    mulpis <- randparams(num.min=mulmin,num.max=mulmax, nlatvar) 
     
     
     data_mtx <- mulpis %*% t(Psi)  
