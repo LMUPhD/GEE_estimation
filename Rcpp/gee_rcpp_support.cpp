@@ -562,13 +562,25 @@ Rcpp::NumericVector apply_get_mus(const Rcpp::NumericVector& th,
 arma::mat create_upper_weight_matrix(const Rcpp::NumericVector& th,
                                      const Rcpp::IntegerVector& lv,
                                      int nvar,
-                                     const arma::mat& sigma_hat) {
+                                     const arma::mat& sigma_hat,
+                                     bool diagonal_weight = false) {
   
   // Convert inputs
   int n_th = th.size();
   
   // Initialize matrix
   arma::mat weight_mat(n_th, n_th, fill::zeros);
+  
+  // Fill diagonal (always needed)
+  for (int i = 0; i < n_th; i++) {
+    double th_pr = pbv_rcpp_pnorm0(-th[i]);
+    weight_mat(i, i) = th_pr * (1.0 - th_pr);
+  }
+  
+  // If diagonal_weight is true, return early with only diagonal filled
+  if (diagonal_weight) {
+    return weight_mat;
+  }
   
   // Pre-compute selcols
   std::vector<std::vector<int>> selcols = getCols(lv, nvar);
@@ -650,11 +662,7 @@ arma::mat create_upper_weight_matrix(const Rcpp::NumericVector& th,
     }
   }
   
-  // Fill diagonal
-  for (int i = 0; i < n_th; i++) {
-    double th_pr = pbv_rcpp_pnorm0(-th[i]);
-    weight_mat(i, i) = th_pr * (1.0 - th_pr);
-  }
+
   
   return weight_mat;
 }
@@ -753,50 +761,6 @@ arma::mat compute_sigma_hat(const arma::mat& lambda,
                             const arma::mat& theta) {
   return lambda * psi * lambda.t() + theta;  
 }
-
-Rcpp::NumericVector compute_moments(Rcpp::NumericVector params, Rcpp::List model_context){
-  
-  //GLIST
-  Rcpp::List m_free_idx = model_context["m.free.idx"];
-  Rcpp::List x_free_idx = model_context["x.free.idx"];
-  Rcpp::List GLIST_template = model_context["GLIST.template"];
-  Rcpp::LogicalVector isSymmetric = model_context["isSymmetric"];
-  
-  Rcpp::List GLIST = x2GLIST_withtheta(params,m_free_idx,x_free_idx,
-                                       GLIST_template,isSymmetric);
-  
-  //simga_hat
-  Rcpp::NumericMatrix lambda_r = GLIST["lambda"];	
-  Rcpp::NumericMatrix psi_r = GLIST["psi"];
-  Rcpp::NumericMatrix theta_r = GLIST["theta"];
-  
-  // Convert to Armadillo for computation
-  arma::mat lambda = as<arma::mat>(lambda_r);
-  arma::mat psi = as<arma::mat>(psi_r);
-  arma::mat theta = as<arma::mat>(theta_r);
-  
-  arma::mat sigma_hat = compute_sigma_hat(lambda, psi, theta);
-  
-  //th.pr
-  Rcpp::NumericVector tau = GLIST["tau"];
-  Rcpp::NumericVector th_pr = pbv_rcpp_pnorm(tau*-1);
-  
-  //mus
-  Rcpp::IntegerVector lv = model_context["lv"];
-  int nvar = model_context["nvar"];
-  Rcpp::List catvals = model_context["catvals"];
-  Rcpp::NumericVector mus = apply_get_mus(tau, lv, nvar, catvals);
-  
-  //sigma
-  Rcpp::List combs = create_combs(nvar, sigma_hat);
-  Rcpp::NumericVector joint_exps = apply_get_joint_exp(combs, tau, lv, nvar, catvals);
-  Rcpp::NumericVector sigma = compute_sigma(joint_exps, mus);
-  
-  //concat
-  return(concat_two(th_pr, sigma));
-}
-
-
 
 
 
@@ -1063,24 +1027,6 @@ arma::mat d_vech_sigma_hat_d_Psi(
   return J;
 }
 
-
-// Helper function for bivariate normal with infinite handling
-double pbivnorm_wls_rcpp(double x, double y, double rho) {
-  const double pos_inf = std::numeric_limits<double>::infinity();
-  const double neg_inf = -std::numeric_limits<double>::infinity();
-  
-  if (x == pos_inf && y == pos_inf) {
-    return 1.0;
-  } else if (x == neg_inf || y == neg_inf) {
-    return 0.0;
-  } else if (x == pos_inf) {
-    return pbv_rcpp_pnorm0(y);
-  } else if (y == pos_inf) {
-    return pbv_rcpp_pnorm0(x);
-  } else {
-    return pbv_rcpp_pbvnorm0(x, y, rho);
-  }
-}
 
 // [[Rcpp::export]]
 arma::mat d_vech_joint_exp_d_tau(
@@ -1403,7 +1349,9 @@ arma::mat computeDelta_GEE(
 
 ////** compute scores function!
 // [[Rcpp::export]]
-Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
+Rcpp::List compute_scores(Rcpp::NumericVector params, 
+                          Rcpp::List model_context, 
+                          bool diagonal_weight = false){
   
   //GLIST
   Rcpp::List m_free_idx = model_context["m.free.idx"];
@@ -1455,7 +1403,7 @@ Rcpp::List compute_scores(Rcpp::NumericVector params, Rcpp::List model_context){
   
   //weight matrix
   //compute upper left matrix
-  arma::mat mat1 = create_upper_weight_matrix(tau, lv, nvar, sigma_hat);
+  arma::mat mat1 = create_upper_weight_matrix(tau, lv, nvar, sigma_hat, diagonal_weight);
   
   //compute diagonal for lower right matrix
   arma::mat s_vech_squared = arma::square(s_vech);
@@ -1513,6 +1461,7 @@ Rcpp::List estimate_parameters_gee(
     double tol = 1e-8,
     double initial_step = 0.6,
     int max_step_halving = 200,
+    bool diagonal_weight = false,
     bool verbose = false) {
   
   // Get dimensions
@@ -1543,7 +1492,7 @@ Rcpp::List estimate_parameters_gee(
     }
     
     // Compute scores and related matrices
-    Rcpp::List sc_list = compute_scores(wrap(old_x), model_context);
+    Rcpp::List sc_list = compute_scores(wrap(old_x), model_context, diagonal_weight);
     
     // Extract components
     Scores = as<arma::mat>(sc_list["Scores"]);

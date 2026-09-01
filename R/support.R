@@ -453,7 +453,7 @@ d_sigma_d_tau_vec <- function(th, lv, catvals, nvar, sigma_hat, mu) {
 
 
 
-computeDelta_GEE <- function(th, lv, catvals, nvar, sigma_hat, mus, lavmodel, GLIST){
+computeDelta_GEE <- function(th, lv, catvals, nvar, sigma_hat, mus, combs, lavmodel, GLIST){
   
   #matrices
   lambda = GLIST[["lambda"]]

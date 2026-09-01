@@ -1,74 +1,8 @@
-setwd("C:\\Users\\classe\\Desktop\\Diss\\GEE_estimation")
+setwd("C:\\Users\\classe\\Desktop\\GEE_estimation")
 
 ############################################################
-#### GEE Function
-Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
-
-# Simplified fit_GEE function - error handling moved to loop
-fit_GEE <- function(model, Data){
-  ###empty model
-  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS", ordered = T)
-  
-  # shortcuts
-  lavdata        <- fit0@Data
-  lavmodel       <- fit0@Model
-  lavsamplestats <- fit0@SampleStats
-  lavoptions     <- fit0@Options
-  
-  #Data and relevant info about data
-  X <- lavdata@X[[1]]
-  ntab <- unlist(lavdata@norig)
-  ntot <- sum(ntab)
-  npar <- sum(fit0@ParTable$free > 0L & !duplicated(fit0@ParTable$free))
-  nvar <- ncol(lavsamplestats@cov[[1]])
-  lv = lavdata@ov[["nlev"]]
-  catvals = get_unique_values_per_column(X) 
-  Xd = createDummies(X,lv)
-  
-  #model context for C++ computations
-  model.context = list()
-  model.context[["data"]] = X 
-  model.context[["data_dummies"]] = Xd 
-  model.context[["m.free.idx"]] <- lavmodel@m.free.idx
-  model.context[["x.free.idx"]] <- lavmodel@x.free.idx
-  model.context[["GLIST.template"]] <- lavmodel@GLIST
-  model.context[["isSymmetric"]] <- lavmodel@isSymmetric
-  model.context[["lv"]] = lv
-  model.context[["nvar"]] = nvar
-  model.context[["ntot"]] = ntot
-  model.context[["catvals"]] = catvals
-  
-  ################### estimate parameters with C++ function
-  ### also record estimation time
-  gc()
-  start_time <- Sys.time()
-  
-  
-  idx <- which(fit0@ParTable$free > 0L)
-  est <- fit0@Fit@est
-  start.x <- est[idx]
-  # This is where the Rcpp function is called
-  results <- estimate_parameters_gee(start.x, model.context, verbose = FALSE)
-  
-  
-  end_time <- Sys.time()
-  est_time = end_time - start_time
-  
-  ###name estimates within result list
-  param_names = lavaan::lav_partable_labels(fit0@ParTable, type = "free")
-  colnames(results[["matrices"]][["Scores"]]) = param_names
-  results[["estimates"]] = lapply(results[["estimates"]], function(y){
-    y = as.vector(y)
-    names(y) = param_names
-    return(y)
-  })
-  
-  # Add est time to results
-  results[["fitting_process"]][["est_time"]] = est_time
-  
-  return(results)
-}
-
+#### Functions
+source("rcpp/apply_GEE_rcpp.R")
 
 # Combined simulation function
 simulate_datasets <- function(model_type = c("unidimensional", "multidimensional", "pieg"),
@@ -180,11 +114,13 @@ simulate_datasets <- function(model_type = c("unidimensional", "multidimensional
 
 ############################################################
 #####   get data
+mc_size = 100
+
 datasets <- simulate_datasets(
   model_type = "multidimensional",
-  ID = 3000,
+  ID = 500,
   schwellen = 4,
-  times = 10
+  times = mc_size
 )
 
 
@@ -218,17 +154,38 @@ for (i in seq_along(datasets[["data"]])) {
   wls_start <- Sys.time()
   wls_warnings <- character()
   wls_error <- NULL
+  wls_is_convergence_failure <- FALSE  # Flag to track convergence failure
   
   wls_result <- tryCatch({
     withCallingHandlers({
-      model_fit <- lavaan::sem(datasets$model, data = Data, estimator = "WLS", 
+      model_fit <- lavaan::sem(datasets$model, data = Data, estimator = "WLSMV", 
                                ordered = TRUE, std.lv = FALSE)
+      
+      # Check if the fit object indicates convergence failure
+      if (!is.null(model_fit@optim$iterations) && 
+          !is.null(model_fit@optim$converged) && 
+          model_fit@optim$converged == FALSE) {
+        wls_is_convergence_failure <- TRUE
+        # Treat as error
+        stop("Optimizer warns that a solution has NOT been found!")
+      }
+      
       model_fit
     }, warning = function(w) {
       warn_msg <- conditionMessage(w)
-      wls_warnings <<- c(wls_warnings, warn_msg)
-      comparison_results$wls$warnings <<- comparison_results$wls$warnings + 1
-      invokeRestart("muffleWarning")
+      
+      # Check if this is the specific convergence warning
+      if (grepl("the optimizer warns that a solution has NOT been found!", warn_msg, ignore.case = TRUE)) {
+        # Treat this warning as an error
+        wls_is_convergence_failure <- TRUE
+        # Stop with error
+        stop("Optimizer warns that a solution has NOT been found!")
+      } else {
+        # Regular warning handling
+        wls_warnings <<- c(wls_warnings, warn_msg)
+        comparison_results$wls$warnings <<- comparison_results$wls$warnings + 1
+        invokeRestart("muffleWarning")
+      }
     })
   }, error = function(e) {
     wls_error <<- conditionMessage(e)
@@ -239,22 +196,27 @@ for (i in seq_along(datasets[["data"]])) {
   wls_end <- Sys.time()
   comparison_results$wls$execution_times[i] <- difftime(wls_end, wls_start, units = "secs")
   
-  if (!is.null(wls_result)) {
+  if (!is.null(wls_result) && !wls_is_convergence_failure) {
     comparison_results$wls$success <- comparison_results$wls$success + 1
     comparison_results$wls$results[[i]] <- wls_result
   } else {
     comparison_results$wls$results[[i]] <- NULL
+    # If convergence failure was detected but not caught as error, add to errors
+    if (wls_is_convergence_failure && is.null(wls_error)) {
+      comparison_results$wls$errors <- comparison_results$wls$errors + 1
+      wls_error <- "Optimizer warns that a solution has NOT been found!"
+    }
   }
   comparison_results$wls$warnings_per_dataset[[i]] <- wls_warnings
-  comparison_results$wls$errors_per_dataset[[i]] <- wls_error
-
+  comparison_results$wls$errors_per_dataset[i] <- list(wls_error)
+  
   ## GEE approach - Simplified error handling
   gee_start <- Sys.time()
   gee_error <- NULL
   
   gee_result <- tryCatch({
     withCallingHandlers({
-      result <- fit_GEE(model = datasets$model, Data = Data)
+      result <- fit_GEE(model = datasets$model, Data = Data, diagonal_weight = T)
     })
   }, error = function(e) {
     gee_error <<- conditionMessage(e)
@@ -271,7 +233,7 @@ for (i in seq_along(datasets[["data"]])) {
   } else {
     comparison_results$gee$results[[i]] <- NULL
   }
-  comparison_results$gee$errors_per_dataset[[i]] <- gee_error
+  comparison_results$gee$errors_per_dataset[i] <- list(gee_error)
   
 }
 
@@ -281,16 +243,40 @@ for (i in seq_along(datasets[["data"]])) {
 
 
 
-
-
-
-
-
-
-
 ############################################################
-# get table of parameter estimates
+# get table of parameter estimates of the models that converged...
+#for this model, we always take the last 6 params (latent variable variances and covariances)
+nparam = 6
+
+params_gee = params_wlsmv = data.frame()
+for(i in 1:mc_size){
+  
+  #write wlsmv params
+  if(is.null(comparison_results[["wls"]][["errors_per_dataset"]][[i]])){
+    fit.wls <- comparison_results[["wls"]][["results"]][[i]]
+    idx <- which(fit.wls@ParTable$free > 0L)
+    est_wlsmv <- fit.wls@Fit@est
+    est_wlsmv <- est_wlsmv[idx]
+    est_wlsmv <- tail(est_wlsmv, n = nparam)
+  } else {
+    est_wlsmv <- rep(NA, nparam)
+  }
+  
+  if(is.null(comparison_results[["gee"]][["errors_per_dataset"]][[i]])){
+    est_gee <- comparison_results[["gee"]][["results"]][[i]][["estimates"]][["estimates"]]
+    est_gee <- tail(est_gee, n = nparam)
+  } else {
+    est_gee <- rep(NA, nparam)
+  }
+  
+  #create df
+  params_wlsmv = rbind(params_wlsmv, est_wlsmv)
+  params_gee = rbind(params_gee, est_gee)
+  
+}
 
 
+colStdevs(params_wlsmv, na.rm = T)
+colStdevs(params_gee, na.rm = T)
 
 
