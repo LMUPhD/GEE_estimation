@@ -1,4 +1,3 @@
-- assess convergence rate and parameter stability for small samples
 - include estimation of alpha parameters! rewrite estimation method as well as derivatives by including mu_hat in the formulas
 
 In the long run:
