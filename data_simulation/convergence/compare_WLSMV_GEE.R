@@ -136,6 +136,15 @@ comparison_results <- list(
     warnings_per_dataset = list(),
     execution_times = numeric()
   ),
+  pml = list(
+    errors = 0,
+    warnings = 0,
+    success = 0,
+    results = list(),
+    errors_per_dataset = list(),
+    warnings_per_dataset = list(),
+    execution_times = numeric()
+  ),
   gee = list(
     errors = 0,
     success = 0,
@@ -209,6 +218,66 @@ for (i in seq_along(datasets[["data"]])) {
   }
   comparison_results$wls$warnings_per_dataset[[i]] <- wls_warnings
   comparison_results$wls$errors_per_dataset[i] <- list(wls_error)
+  
+  ## PML approach
+  pml_start <- Sys.time()
+  pml_warnings <- character()
+  pml_error <- NULL
+  pml_is_convergence_failure <- FALSE  # Flag to track convergence failure
+  
+  pml_result <- tryCatch({
+    withCallingHandlers({
+      model_fit <- lavaan::sem(datasets$model, data = Data, estimator = "PML", 
+                               ordered = TRUE, std.lv = FALSE)
+      
+      # Check if the fit object indicates convergence failure
+      if (!is.null(model_fit@optim$iterations) && 
+          !is.null(model_fit@optim$converged) && 
+          model_fit@optim$converged == FALSE) {
+        pml_is_convergence_failure <- TRUE
+        # Treat as error
+        stop("Optimizer warns that a solution has NOT been found!")
+      }
+      
+      model_fit
+    }, warning = function(w) {
+      warn_msg <- conditionMessage(w)
+      
+      # Check if this is the specific convergence warning
+      if (grepl("the optimizer warns that a solution has NOT been found!", warn_msg, ignore.case = TRUE)) {
+        # Treat this warning as an error
+        pml_is_convergence_failure <- TRUE
+        # Stop with error
+        stop("Optimizer warns that a solution has NOT been found!")
+      } else {
+        # Regular warning handling
+        pml_warnings <<- c(pml_warnings, warn_msg)
+        comparison_results$pml$warnings <<- comparison_results$pml$warnings + 1
+        invokeRestart("muffleWarning")
+      }
+    })
+  }, error = function(e) {
+    pml_error <<- conditionMessage(e)
+    comparison_results$pml$errors <<- comparison_results$pml$errors + 1
+    NULL
+  })
+  
+  pml_end <- Sys.time()
+  comparison_results$pml$execution_times[i] <- difftime(pml_end, pml_start, units = "secs")
+  
+  if (!is.null(pml_result) && !pml_is_convergence_failure) {
+    comparison_results$pml$success <- comparison_results$pml$success + 1
+    comparison_results$pml$results[[i]] <- pml_result
+  } else {
+    comparison_results$pml$results[[i]] <- NULL
+    # If convergence failure was detected but not caught as error, add to errors
+    if (pml_is_convergence_failure && is.null(pml_error)) {
+      comparison_results$pml$errors <- comparison_results$pml$errors + 1
+      pml_error <- "Optimizer warns that a solution has NOT been found!"
+    }
+  }
+  comparison_results$pml$warnings_per_dataset[[i]] <- pml_warnings
+  comparison_results$pml$errors_per_dataset[i] <- list(pml_error)
   
   ## GEE approach - Simplified error handling
   gee_start <- Sys.time()
