@@ -303,18 +303,21 @@ arma::mat createDummies(const arma::mat& X, const Rcpp::IntegerVector& lv) {
     // Get the data for this variable
     vec x = X.col(var);
     
-    // Find minimum value
-    double minx = x.min();
-    
+    // Find minimum value (ignoring missings; x.min() is not NaN-safe)
+    vec x_obs = x.elem(find_finite(x));
+    double minx = x_obs.min();
+
     // Create dummy variables for this variable
     int categ = minx - 1;  // Start one below the minimum
-    
+
     for (int d = 0; d < ndummy; d++) {
       categ = categ + 1;  // Increment category
-      
+
       // Fill this dummy column for all observations
+      // NOTE: NaN > categ is FALSE in C++ -> would silently give 0, so test explicitly
       for (int i = 0; i < ntot; i++) {
-        Xd(i, current_col + d) = (x[i] > categ) ? 1.0 : 0.0;
+        Xd(i, current_col + d) = std::isnan(x[i]) ? datum::nan
+                                 : ((x[i] > categ) ? 1.0 : 0.0);
       }
     }
     
@@ -341,6 +344,7 @@ Rcpp::List get_unique_values_per_column(const Rcpp::NumericMatrix& X) {
     unique_set.reserve(nrow);
     
     for (int i = 0; i < nrow; i++) {
+      if (std::isnan(column[i])) continue;   // skip NA (NaN != NaN would add one entry per NA)
       unique_set.insert(column[i]);
     }
     
@@ -1400,14 +1404,20 @@ Rcpp::List compute_scores(Rcpp::NumericVector params,
   
   // Combine e1 and e2 horizontally
   arma::mat e = arma::join_horiz(e1, e2);
-  
+
+  // missing residuals contribute nothing: R_i * e_i
+  e.elem(find_nonfinite(e)).zeros();
+
   //weight matrix
   //compute upper left matrix
   arma::mat mat1 = create_upper_weight_matrix(tau, lv, nvar, sigma_hat, diagonal_weight);
-  
+
   //compute diagonal for lower right matrix
+  // mean over available pairs only (mean() would return NaN)
   arma::mat s_vech_squared = arma::square(s_vech);
-  rowvec col_means = mean(s_vech_squared, 0);
+  arma::mat obs_ind = arma::conv_to<arma::mat>::from(s_vech_squared == s_vech_squared); // 1 if not NaN
+  s_vech_squared.elem(find_nonfinite(s_vech_squared)).zeros();
+  rowvec col_means = sum(s_vech_squared, 0) / sum(obs_ind, 0);
   vec sigma_arma = as<vec>(sigma);
   vec sigma_squared = square(sigma_arma);
   rowvec sigma_squared_row = sigma_squared.t();
@@ -1464,8 +1474,8 @@ Rcpp::List estimate_parameters_gee(
     bool diagonal_weight = false,
     bool verbose = false) {
   
-  // Get dimensions
-  int ntot = model_context["ntot"];
+  // number of observed cases per moment (equals ntot everywhere without missings)
+  arma::vec n_obs = as<arma::vec>(model_context["n_obs"]);
   
   // Initialize parameters
   arma::vec old_x = as<arma::vec>(start_params);
@@ -1504,8 +1514,9 @@ Rcpp::List estimate_parameters_gee(
     // Compute sum of scores across observations
     rowvec sum_Scores = sum(Scores, 0);  // Sum across rows (observations)
     
-    // Compute D = ntot * (Delta' * W_inv * Delta)
-    D = ntot * (Delta.t() * W_inv * Delta);
+    // D = Delta' * W_inv * diag(n_obs) * Delta   (= ntot * Delta' W_inv Delta if complete)
+    arma::mat Delta_w = Delta.each_col() % n_obs;   // row k of Delta times n_obs[k]
+    D = Delta.t() * W_inv * Delta_w;
     
     
     // Solve for parameter update

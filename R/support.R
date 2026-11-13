@@ -112,19 +112,16 @@ get_sigmas_indi <- function(item1, item2, cat1, cat2, th, lv, nvar, sigma_hat){
   return(sigma_indi)
 }
 
-doDummySingleVar <- function(X,lv,ntot,num){
-  Xd = matrix(NA,nrow = ntot, ncol =  lv[num]-1 ) 
-  x = X[,num]
-  minx = min(x)
-  categ=minx-1
-  v=1
-  while(categ < lv[num]-1){
-    categ = categ+1
-    Xd[,v] = ifelse(x > categ, 1, 0) 
-    v=v+1
-  }
-  return(Xd)
+# Cumulative dummies I(x > k) for item `num`.
+# A missing response gives NA in ALL dummies of that item.
+doDummySingleVar <- function(X, lv, ntot, num){
+  x    <- X[, num]
+  minx <- min(x, na.rm = TRUE)                 # was min(x) -> NA with missings
+  cuts <- minx:(minx + lv[num] - 2)            # same cut points as before
+  Xd   <- vapply(cuts, function(k) as.numeric(x > k), numeric(length(x)))  # NA > k -> NA
+  matrix(Xd, nrow = ntot, ncol = lv[num] - 1)
 }
+
 
 
 

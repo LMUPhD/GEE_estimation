@@ -1,7 +1,8 @@
 source("R/support.R")
 fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose = TRUE){
   ###empty model
-  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS", ordered = TRUE, std.lv = std.lv) #ULS has less convergence problems...
+  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS", ordered = TRUE, std.lv = std.lv,
+                       missing = "pairwise") # default for ordered is listwise -> rows would be dropped! #ULS has less convergence problems...
   idx <- which(fit0@ParTable$free > 0L)
   est <- fit0@Fit@est
   start.x <- est[idx]
@@ -11,7 +12,7 @@ fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose
   tol <- 1e-8
   initial_step <- 0.6
   max_step_halving <- 200L
-  verbose <- TRUE
+  # verbose <- TRUE   # overrode the function argument
   
   #starting values 
   old.x <- start.x
@@ -22,16 +23,22 @@ fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose
   lavmodel       <- fit0@Model
   lavsamplestats <- fit0@SampleStats
   
-  ntab <- unlist(lavdata@norig)
-  ntot <- sum(ntab)
   npar <- lav_object_inspect_npar(fit0)
   nvar <- ncol(lavsamplestats@cov[[1]])
-  
+
   #data
   X <- lavdata@X[[1]]
+  ntot <- nrow(X)   # lavaan drops rows that are missing on ALL items -> use nrow(X), not norig
   lv = lavdata@ov[["nlev"]]
   Xd = do.call(cbind, lapply(1:nvar, function(i) doDummySingleVar(X,lv,ntot,i)))
   catvals = lapply(1:nvar, function(x) as.numeric(names(table(X[,x]))))
+
+  # observation indicators R_i and number of observed cases per moment
+  R_item <- !is.na(X)
+  R2     <- t(apply(R_item, 1L, function(r)
+              lavaan::lav_matrix_vech(tcrossprod(r), diagonal = FALSE)))
+  n_obs  <- c(colSums(!is.na(Xd)),   # threshold moments: n observed on item j
+              colSums(R2))           # covariance moments: n observed on pair (j,s)
   
   # Storage for convergence monitoring
   diff_vec <- numeric(n_params)
@@ -84,9 +91,10 @@ fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose
     }))
     
     e2 = t(apply(s_vech, 1L, function(x) x - sigma))
-    
-    ###e
+
+    ###e  -- missing residuals contribute nothing: R_i * e_i
     e = cbind(e1,e2)
+    e[is.na(e)] <- 0
     
     ###weighting matrix
     mat1 <- matrix(0, ncol = length(th), nrow = length(th))
@@ -116,7 +124,7 @@ fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose
       mat1[upper.tri(mat1)] <- t(mat1)[upper.tri(t(mat1))] 
     }
     
-    diag2 = colMeans(s_vech^2) - sigma^2
+    diag2 = colMeans(s_vech^2, na.rm = TRUE) - sigma^2   # mean over available pairs only
     mat2 = matrix(diag(c(diag2)), ncol=length(diag2))
     
     W = lav_matrix_bdiag(mat1,mat2)
@@ -129,7 +137,9 @@ fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose
     Scores <- t(t(Delta) %*% W.inv %*% t(e))
     sum.Scores <- colSums(Scores)
     
-    D <- ntot * (t(Delta) %*% W.inv %*% Delta)
+    # D = sum_i Delta' W^-1 R_i Delta = Delta' W^-1 diag(n_obs) Delta
+    # (identical to ntot * Delta' W^-1 Delta when there are no missings)
+    D <- t(Delta) %*% W.inv %*% (n_obs * Delta)
     
     # update parameters
     step <- initial_step
@@ -243,7 +253,7 @@ fit_GEE <- function(model, Data, diagonal_weight = TRUE, std.lv = FALSE, verbose
   matrices <- list(
     Scores = Scores,
     Delta = Delta,
-    W_inv = W_inv,
+    W_inv = W.inv,   # was W_inv, which is always NULL
     Sigma_star = Sigma_star,
     var_cov = var_cov,
     e = e,

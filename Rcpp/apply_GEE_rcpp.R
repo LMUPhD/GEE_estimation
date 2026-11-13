@@ -1,7 +1,8 @@
 Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
 fit_GEE <- function(model, Data, diagonal_weight = FALSE, std.lv = FALSE, verbose = TRUE){
   ###empty model
-  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS", ordered = TRUE, std.lv = std.lv) #ULS has less convergence problems...
+  fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS", 
+                      ordered = TRUE, std.lv = std.lv, missing = "pairwise") #ULS has less convergence problems...
   
   # shortcuts
   lavdata        <- fit0@Data
@@ -11,14 +12,18 @@ fit_GEE <- function(model, Data, diagonal_weight = FALSE, std.lv = FALSE, verbos
   
   #Data and relevant info about data
   X <- lavdata@X[[1]]
-  ntab <- unlist(lavdata@norig)
-  ntot <- sum(ntab)
+  ntot <- nrow(X)   # lavaan drops rows missing on ALL items -> not norig
   npar <- sum(fit0@ParTable$free > 0L & !duplicated(fit0@ParTable$free))
   nvar <- ncol(lavsamplestats@cov[[1]])
   lv = lavdata@ov[["nlev"]]
   catvals = get_unique_values_per_column(X) 
   Xd = createDummies(X,lv)
-  
+
+  # number of observed cases per moment (thresholds, then item pairs)
+  R_item <- !is.na(X)
+  n_obs  <- c(colSums(!is.na(Xd)),
+              crossprod(R_item)[lower.tri(diag(nvar))])  # same order as vech(.., diagonal = FALSE)
+
   
   #model context for C++ computations
   model.context = list()
@@ -31,6 +36,7 @@ fit_GEE <- function(model, Data, diagonal_weight = FALSE, std.lv = FALSE, verbos
   model.context[["lv"]] = lv
   model.context[["nvar"]] = nvar
   model.context[["ntot"]] = ntot
+  model.context[["n_obs"]] = as.numeric(n_obs)
   model.context[["catvals"]] = catvals
   
   

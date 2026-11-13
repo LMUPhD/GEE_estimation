@@ -107,60 +107,51 @@ simulate_datasets <- function(model_type = c("unidimensional", "multidimensional
 }
 
 
+# Set each cell of the selected items to NA independently with probability `rate`
+params_gee_R = fit_gee_R$estimates$estimates
+introduce_mcar <- function(data, rate = 0.2,
+                           items = grep("^simuvar", names(data), value = TRUE)) {
+  # list of replications (times > 1)
+  if (is.list(data) && !is.data.frame(data))
+    return(lapply(data, introduce_mcar, rate = rate, items = items))
+  
+  for (j in items) {
+    data[[j]][sample(nrow(data), round(rate * nrow(data)))] <- NA
+  }
+  data
+}
+
+##############
 datasets <- simulate_datasets(
   model_type = "multidimensional",
   ID = 500,
   schwellen = 4,
 )
 
-Data = datasets[["data"]][["data1"]]
+#Data = datasets[["data"]][["data1"]]
+Data <- introduce_mcar(datasets$data$data1, rate = 0.2)
+sapply(Data, function(x) mean(is.na(x)))   # check the missing rate per item
 
 ### rcpp
 source("rcpp/apply_GEE_rcpp.R")
 model_lav = datasets[["model"]]
 fit_gee_cpp = fit_GEE(model_lav, Data, diagonal_weight = T)
 params_gee_cpp = fit_gee_cpp$estimates$estimates
-
+se_gee_cpp = fit_gee_cpp$estimates$se
 
 ### R
-source("R/apply_GEE_nonbinary.R")
+source("R/apply_GEE.R")
 model_lav = datasets[["model"]]
 fit_gee_R <- fit_GEE(model_lav, Data, diagonal_weight = T)
 params_gee_R = fit_gee_R$estimates$estimates
+se_gee_R = fit_gee_R$estimates$se
+
 
 ### parameters are equal!
 max(abs(params_gee_cpp - params_gee_R))
+max(abs(se_gee_cpp - se_gee_R))
 
 
 
 
 
-
-################################################################################
-################################ Sandbox #######################################
-################################################################################
-
-### insert missing data
-delete_random <- function(data, percent) {
-  # Convert percent to proportion
-  prop <- percent / 100
-  
-  # Get total number of cells (rows * columns)
-  total_cells <- nrow(data) * ncol(data)
-  n_to_replace <- round(total_cells * prop)
-  
-  # Randomly select cell positions (as row and column indices)
-  rows <- sample(nrow(data), n_to_replace, replace = TRUE)
-  cols <- sample(ncol(data), n_to_replace, replace = TRUE)
-  
-  # Replace selected cells with NA using matrix indexing
-  for (i in seq_along(rows)) {
-    data[rows[i], cols[i]] <- NA
-  }
-  
-  return(data)
-}
-Data = delete_random(Data, 30)
-fit_GEE(model_lav, Data, diagonal_weight = T) 
-#as expected: starting values not computed when there is missing data
-#write Yves!

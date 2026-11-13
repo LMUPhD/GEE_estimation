@@ -99,7 +99,7 @@ datagen <- function(times=1,mode='all',dif_items=5,ID=250,schwellen=6,items=5,rm
       if(mode=="betas" | mode == "all"){ #at least dif_items=2 needed 
         beta_new = beta
         beta = saved_betas[[h-1]]
-        beta[1:dif_items] = beta[1:dif_items]
+        beta[1:dif_items] = beta_new[1:dif_items]
       }
     }
     

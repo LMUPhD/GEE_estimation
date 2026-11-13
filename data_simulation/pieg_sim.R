@@ -23,8 +23,13 @@ datagen <- function(model,times=4,ID=250,korr="random",mode="all",schwellen=6,it
   library(faux)
   library(resample)
   
-  for(i in c("saved_kappas","saved_data","saved_covs","saved_cors","saved_latvars")){assign(i,list())}
-  
+  for(i in c("saved_vars","saved_kappas","saved_data","saved_covs","saved_cors","saved_latvars")){assign(i,list())}
+
+  l <- schwellen #Anzahl an Schwellen
+  m <- items #Anzahl an Items pro Level-1 latente Variable
+  n <- timepoints #Anzahl an Level-1 latente Variablen
+  nlatvar = n+(m-1)
+
   #unterschiedliche modes:
   if(mode == "thresholds" | mode == "none"){
     if(korr=="high"){mulmin=0.8;mulmax=0.9;errvar=.1} else if(korr=="low"){mulmin=0.1;mulmax=0.3;errvar=1} else if(korr=="random"){mulmin=0.1;mulmax=0.9;errvar=runif(1,min = .3, max = .9)}
@@ -40,14 +45,9 @@ datagen <- function(model,times=4,ID=250,korr="random",mode="all",schwellen=6,it
   ################# Algorithmus
   #####################################################################################
   h=1;g=1
-  while(h<(times+1)){ 
-    l <- schwellen #Anzahl an Schwellen
-    m <- items #Anzahl an Items pro Level-1 latente Variable
-    n <- timepoints #Anzahl an Level-1 latente Variablen
-    nlatvar = n+(m-1)
-    
-    
-    if(mode=="mupis" | mode == "all"){
+  while(h<(times+1)){
+
+    if(mode=="mulpis" | mode == "all"){
       if(korr=="high"){mulmin=0.8;mulmax=0.9;errvar=.1} else if(korr=="low"){mulmin=0.1;mulmax=0.3;errvar=1} else if(korr=="random"){mulmin=0.1;mulmax=0.9;errvar=runif(1,min = .3, max = .9)}
       mulpis <- randparams(num.min=mulmin,num.max=mulmax, nlatvar) 
     }
@@ -132,7 +132,7 @@ datagen <- function(model,times=4,ID=250,korr="random",mode="all",schwellen=6,it
     saved_vars[[h]] <- colVars(data_mtx); names(saved_vars)[[h]] <- paste0("var",h)
     saved_kappas[[h]] <- kappa; names(saved_kappas)[[h]] <- paste0("kappa",h)
     saved_covs[[h]] <- cov(data_mtx); names(saved_covs)[[h]] <- paste0("cov",h)
-    saved_cors[[h]] <- cor(data_mtx); names(saved_covs)[[h]] <- paste0("cov",h)
+    saved_cors[[h]] <- cor(data_mtx); names(saved_cors)[[h]] <- paste0("cor",h)
     saved_latvars[[h]] <- data_mtx
     saved_data[[h]] <- table; names(saved_data)[[h]] <- paste0("data",h)
     
