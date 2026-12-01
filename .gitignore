@@ -2,6 +2,8 @@
 .Rhistory
 .RData
 .Ruserdata
-.pdf
-.png
-.Archiv/*
+.RDataTmp
+*.RData
+*.pdf
+*.png
+.Archiv/

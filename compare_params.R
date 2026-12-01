@@ -11,11 +11,11 @@ simulate_datasets <- function(model_type = c("unidimensional", "multidimensional
   
   # Source the appropriate file based on model type
   if (model_type == "unidimensional") {
-    source("data_simulation/fitting/univ_simu.R", local = TRUE)
+    source("data_simulation/univ_sim.R", local = TRUE)
   } else if (model_type == "multidimensional") {
-    source("data_simulation/fitting/multi_simu.R", local = TRUE)
+    source("data_simulation/multi_sim.R", local = TRUE)
   } else if (model_type == "pieg") {
-    source("data_simulation/fitting/pieg_simu.R", local = TRUE)
+    source("data_simulation/pieg_sim.R", local = TRUE)
   }
   
   # Generate data based on model type
@@ -50,7 +50,6 @@ simulate_datasets <- function(model_type = c("unidimensional", "multidimensional
                      )
                      
                      fits_random <- datagen(
-                       model = model_lav,
                        times = times,
                        ID = ID,
                        schwellen = schwellen,
