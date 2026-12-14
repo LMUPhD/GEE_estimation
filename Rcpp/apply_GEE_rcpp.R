@@ -1,4 +1,4 @@
-Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp")
+Rcpp::sourceCpp("Rcpp/gee_rcpp_support.cpp", cacheDir = "Rcpp/cache")
 fit_GEE <- function(model, Data, diagonal_weight = FALSE, std.lv = FALSE, verbose = TRUE){
   ###empty model
   fit0 <- lavaan::sem(model, data = Data, do.fit = FALSE, estimator = "ULS", 

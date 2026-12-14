@@ -6,4 +6,7 @@
 *.RData
 *.pdf
 *.png
+*.jpg
+*.rds
+*.o
 .Archiv/

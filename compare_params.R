@@ -1,6 +1,3 @@
-setwd("C:\\Users\\classe\\Desktop\\GEE_estimation")
-
-
 # Combined simulation function
 simulate_datasets <- function(model_type = c("unidimensional", "multidimensional", "pieg"),
                               ID = 2000,
@@ -107,7 +104,6 @@ simulate_datasets <- function(model_type = c("unidimensional", "multidimensional
 
 
 # Set each cell of the selected items to NA independently with probability `rate`
-params_gee_R = fit_gee_R$estimates$estimates
 introduce_mcar <- function(data, rate = 0.2,
                            items = grep("^simuvar", names(data), value = TRUE)) {
   # list of replications (times > 1)

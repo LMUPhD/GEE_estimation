@@ -1476,6 +1476,12 @@ Rcpp::List estimate_parameters_gee(
   
   // number of observed cases per moment (equals ntot everywhere without missings)
   arma::vec n_obs = as<arma::vec>(model_context["n_obs"]);
+
+  // needed to build Sigma_hat for the candidate parameters in the step halving
+  Rcpp::List m_free_idx = model_context["m.free.idx"];
+  Rcpp::List x_free_idx = model_context["x.free.idx"];
+  Rcpp::List GLIST_template = model_context["GLIST.template"];
+  Rcpp::LogicalVector isSymmetric = model_context["isSymmetric"];
   
   // Initialize parameters
   arma::vec old_x = as<arma::vec>(start_params);
@@ -1536,9 +1542,14 @@ Rcpp::List estimate_parameters_gee(
       step = step / 2;
       new_x = old_x + step * update;
       
-      // Check constraints (correlations < 0.99)
-      // Extract off-diagonal correlations
-      arma::vec correlations = extract_correlations(Sigma_star);
+      // Check constraints (correlations < 0.99) for the CANDIDATE new_x
+      // (Sigma_star belongs to old_x and does not change inside this loop)
+      Rcpp::List GLIST_new = x2GLIST_withtheta(wrap(new_x), m_free_idx, x_free_idx,
+                                               GLIST_template, isSymmetric);
+      arma::mat Sigma_new = compute_sigma_hat(as<arma::mat>(GLIST_new["lambda"]),
+                                              as<arma::mat>(GLIST_new["psi"]),
+                                              as<arma::mat>(GLIST_new["theta"]));
+      arma::vec correlations = extract_correlations(Sigma_new);
       
       // Check if all correlations are < 0.99
       if (all(correlations < 0.99)) {
